@@ -69,7 +69,7 @@ What the gateway does with a failed attempt (`gateway.verdict`):
 |---|---|---|---|
 | proxy | `python3 proxy/proxy.py` | :8080, `logs/proxy.db`, `logs/gateway.db` | `OPENROUTER_API_KEY`, `PROXY_*`, `GATEWAY_*`, `FIREWALL_*` |
 | dashboard | `python3 dashboard/server.py [--demo]` | :8091 | `PROXY_LOG_DB` |
-| fake LLM | started by `demo/run.py --offline` | :8099 | — |
+| fake LLM | started by `demo/run.py --offline` | a free port | — |
 | demo team | `demo/run.py` / `demo/team.py` | client of :8080 | `LLM_*` |
 
 ## Data model

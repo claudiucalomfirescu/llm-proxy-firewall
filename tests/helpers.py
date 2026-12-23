@@ -73,6 +73,8 @@ class Upstream(BaseHTTPRequestHandler):
         Upstream.seen.append(("GET", self.path, dict(self.headers.items()), b""))
         if self.path.endswith("/key"):
             return self._send(200, {"data": {"usage": 0, "free_model_daily_requests": {"used": 0, "limit": 1000, "remaining": 1000}}})
+        if self.path == "/healthz":   # so that it can also stand in for a proxy somebody else started
+            return self._send(200, {"ok": True})
         self._send(200, {"data": [{"id": "fake-model"}]})
 
     def log_message(self, *a):

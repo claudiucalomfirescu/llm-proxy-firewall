@@ -20,12 +20,12 @@ button:hover{border-color:var(--accent)}
 main{padding:16px 20px;display:grid;gap:16px;grid-template-columns:repeat(12,1fr);max-width:1400px;margin:0 auto}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
 .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:0 0 10px}
-.kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px}
+.kpis{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px}
 .kpi{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .kpi b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
 .kpi span{color:var(--muted);font-size:12px}
-#chart{grid-column:span 7}#users{grid-column:span 5}#sessions{grid-column:span 5}#detail{grid-column:span 7}#firewall{grid-column:1/-1}
-@media (max-width:900px){#chart,#users,#sessions,#detail{grid-column:1/-1}}
+#chart,#users,#sessions,#detail{grid-column:span 6}#firewall{grid-column:1/-1}
+@media (max-width:1000px){#chart,#users,#sessions,#detail{grid-column:1/-1}}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
 th{color:var(--muted);font-weight:600;font-size:12px;position:sticky;top:0;background:var(--panel)}
@@ -94,12 +94,13 @@ function sessionsOf(rows) {
 
 function render() {
   const rows = calls.filter(c => !selUser || (c.user || "anonymous") === selUser);
-  const sessions = sessionsOf(rows);
+  const people = rows.filter(c => c.user !== "firewall" || selUser);   // the judge's calls are nobody's conversation
+  const sessions = sessionsOf(people);
   const tokens = rows.reduce((a, c) => a + (c.total_tokens || 0), 0);
   const errors = rows.filter(c => c.status >= 400).length;
   const lat = rows.length ? Math.round(rows.reduce((a, c) => a + (c.duration_ms || 0), 0) / rows.length) : 0;
   const cost = rows.reduce((a, c) => a + (c.cost_usd || 0), 0);
-  const kpis = [["calls", fmt(rows.length)], ["sessions", fmt(sessions.length)], ["users", fmt(new Set(rows.map(c => c.user)).size)],
+  const kpis = [["calls", fmt(rows.length)], ["sessions", fmt(sessions.length)], ["users", fmt(new Set(people.map(c => c.user)).size)],
     ["tokens", fmt(tokens)], ["errors", fmt(errors)], ["avg latency", lat ? (lat / 1000).toFixed(1) + " s" : "–"], ["paid spend", cost ? "$" + cost.toFixed(4) : "$0"],
     ["flagged calls", fmt(rows.filter(c => c.firewall_level).length)], ["blocked", fmt(rows.filter(c => c.firewall_level === "block").length)]];
   $("kpis").innerHTML = kpis.map(([k, v]) => `<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("");
@@ -126,7 +127,7 @@ function renderUsers() {
   const list = [...by.values()].sort((a, b) => b.calls - a.calls), limited = Object.keys(budgets).length > 0;
   $("userTable").innerHTML = `<tr><th>user</th><th>dept</th><th class="num">sessions</th><th class="num">calls</th><th class="num">tokens</th><th class="num">flagged</th>${limited ? "<th>today's budget</th>" : ""}</tr>` +
     list.map(u => `<tr class="click ${u.user === selUser ? "sel" : ""}" data-u="${esc(u.user)}"><td><span class="dot" style="background:${colors[u.user]}"></span>${esc(u.user)}</td>
-      <td>${esc(u.dept || (u.user === "firewall" ? "the firewall's intent checks" : ""))}</td><td class="num">${u.sessions.size}</td><td class="num">${fmt(u.calls)}</td><td class="num">${fmt(u.tokens)}</td><td class="num">${u.flagged || ""}</td>${limited ? `<td>${budgetBar(u.user)}</td>` : ""}</tr>`).join("");
+      <td>${esc(u.dept || (u.user === "firewall" ? "the LLM judge" : ""))}</td><td class="num">${u.sessions.size}</td><td class="num">${fmt(u.calls)}</td><td class="num">${fmt(u.tokens)}</td><td class="num">${u.flagged || ""}</td>${limited ? `<td>${budgetBar(u.user)}</td>` : ""}</tr>`).join("");
   document.querySelectorAll("#userTable tr.click").forEach(tr => tr.onclick = () => { selUser = selUser === tr.dataset.u ? "" : tr.dataset.u; $("userSel").value = selUser; render(); });
 }
 
@@ -148,13 +149,14 @@ function renderChart(rows) {
   const count = {}; let max = 1;
   for (const c of rows) { const k = c.ts.slice(0, 10) + "|" + (c.user || "anonymous"); count[k] = (count[k] || 0) + 1; }
   for (const d of days) max = Math.max(max, users.reduce((a, u) => a + (count[d + "|" + u] || 0), 0));
+  const tick = Math.ceil(max / 4), top = tick * 4;   // four grid lines at whole numbers
   const W = 640, H = 200, L = 34, B = 24, bw = Math.min(48, (W - L) / days.length * 0.7), step = (W - L) / days.length;
   let svg = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Calls per day by user">`;
-  for (let i = 0; i <= 4; i++) { const v = Math.round(max * i / 4), y = H - B - (H - B - 8) * i / 4;
+  for (let i = 0; i <= 4; i++) { const v = tick * i, y = H - B - (H - B - 8) * i / 4;
     svg += `<line x1="${L}" x2="${W}" y1="${y}" y2="${y}" stroke="currentColor" opacity=".08"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${v}</text>`; }
   days.forEach((d, i) => {
     let y = H - B; const x = L + i * step + (step - bw) / 2;
-    for (const u of users) { const n = count[d + "|" + u] || 0; if (!n) continue; const h = (H - B - 8) * n / max; y -= h;
+    for (const u of users) { const n = count[d + "|" + u] || 0; if (!n) continue; const h = (H - B - 8) * n / top; y -= h;
       svg += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${colors[u]}"><title>${esc(u)} · ${d}: ${n} calls</title></rect>`; }
     if (days.length <= 16 || i % Math.ceil(days.length / 16) === 0) svg += `<text x="${x + bw / 2}" y="${H - 8}" text-anchor="middle">${d.slice(5)}</text>`;
   });

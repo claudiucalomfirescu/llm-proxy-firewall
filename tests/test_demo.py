@@ -14,7 +14,7 @@ import tempfile
 import time
 import unittest
 
-from helpers import ROOT, free_port
+from helpers import ROOT, Upstream, free_port, start_upstream
 
 DEMO_DB = os.path.join(ROOT, "demo", "data", "demo.db")
 SCHEMA_1 = {"id", "ts", "duration_ms", "user", "agent", "dept", "session", "method", "path", "status", "model",
@@ -37,7 +37,7 @@ class DemoTest(unittest.TestCase):
     def test_R040_offline_demo_runs_without_a_key(self):
         db = os.path.join(self.tmp, "proxy.db")
         env = {k: v for k, v in os.environ.items() if k != "OPENROUTER_API_KEY"}
-        env.update(PROXY_LOG_DB=db, FAKE_LLM_PORT=str(free_port()), FAKE_LLM_LATENCY_MS="0")
+        env.update(PROXY_LOG_DB=db, FAKE_LLM_LATENCY_MS="0")
         out = subprocess.run([sys.executable, os.path.join(ROOT, "demo", "run.py"), "--offline", "--only", "6",
                               "--port", str(free_port())], cwd=self.tmp, env=env, capture_output=True, text=True, timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr[-2000:])
@@ -48,6 +48,35 @@ class DemoTest(unittest.TestCase):
         self.assertEqual(sessions, 6)
         self.assertGreaterEqual(len(users), 2)
         self.assertGreater(tools, 0)
+
+    def test_R040_offline_demo_leaves_a_running_proxy_alone(self):
+        running, url = start_upstream()   # answers /healthz like a proxy that forwards to the real provider
+        self.addCleanup(running.server_close)
+        self.addCleanup(running.shutdown)
+        Upstream.seen.clear()
+        port = url.split(":")[2].split("/")[0]
+        env = {**os.environ, "PROXY_LOG_DB": os.path.join(self.tmp, "p.db"), "FAKE_LLM_LATENCY_MS": "0", "PROXY_PORT": port}
+        run = [sys.executable, os.path.join(ROOT, "demo", "run.py"), "--offline", "--only", "1"]
+        out = subprocess.run(run, cwd=self.tmp, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr[-2000:])
+        self.assertEqual([s for s in Upstream.seen if s[0] == "POST"], [])
+        out = subprocess.run([*run, "--port", port], cwd=self.tmp, env=env, capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 1)
+        self.assertIn("already running", out.stderr)
+
+    def test_a_port_in_use_is_explained(self):
+        busy, url = start_upstream()
+        self.addCleanup(busy.server_close)
+        self.addCleanup(busy.shutdown)
+        port = url.split(":")[2].split("/")[0]
+        for script, setting in (("proxy/proxy.py", "PROXY_PORT"), ("dashboard/server.py", "DASHBOARD_PORT")):
+            with self.subTest(script):
+                env = {**os.environ, "OPENROUTER_API_KEY": "x", setting: port}
+                out = subprocess.run([sys.executable, os.path.join(ROOT, script)], cwd=self.tmp, env=env,
+                                     capture_output=True, text=True, timeout=20)
+                self.assertEqual(out.returncode, 1)
+                self.assertIn(f"Set {setting}", out.stderr)
+                self.assertNotIn("Traceback", out.stderr)
 
     def test_R041_recorded_data_loads_once_and_can_be_redated(self):
         import recording

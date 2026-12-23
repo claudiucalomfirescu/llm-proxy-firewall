@@ -122,5 +122,12 @@ if __name__ == "__main__":
               "recorded one (python3 demo/recording.py load)", file=sys.stderr)
     else:
         print(f"reading {LOG_DB}: {len(load_calls())} logged calls", flush=True)
+    try:
+        server = ThreadingHTTPServer((HOST, PORT), Handler)
+    except OSError as e:
+        sys.exit(f"cannot listen on {HOST}:{PORT}: {e.strerror}. Set DASHBOARD_PORT to use another port.")
     print(f"dashboard on http://{HOST}:{PORT}/", flush=True)
-    ThreadingHTTPServer((HOST, PORT), Handler).serve_forever()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass

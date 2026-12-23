@@ -332,7 +332,7 @@ stands for every user who is not listed, `{}` means no limit.
 ### Demo
 | Id | Requirement | Acceptance check |
 |---|---|---|
-| R-040 | `python3 demo/run.py --offline` MUST run the demo team through the proxy with no API key (fake LLM), producing sessions with tool calls for several users. | `test_R040_*` |
+| R-040 | `python3 demo/run.py --offline` MUST run the demo team through the proxy with no API key (fake LLM), producing sessions with tool calls for several users. It MUST start its own proxy on a free port and never use one that is already running, which may forward to the real provider. | `test_R040_*` |
 | R-041 | `python3 demo/recording.py load` MUST load the recorded calls into a log once (re-running adds nothing) and `--redate-days N` MUST move whole sessions into the N days ending at `--anchor`, marking them `redated`. Firewall intent checks (session `firewall-intent`) move with the agent session they judged. | `test_R041_*` |
 | R-042 | `demo/data/demo.db` MUST follow K-log-schema@1, cover the four demo users, at least 12 sessions over at least 3 days, with no NULL user or session and no provider key. | `test_R042_*` |
 | R-043 | The live generator MUST be able to space LLM calls (`--pace` seconds) to respect a shared rate limit. | `test_R043_*` |
