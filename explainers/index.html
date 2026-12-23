@@ -127,7 +127,7 @@ footer{color:var(--muted);font-size:13px}
 
   <section class="scene" data-scene="How it works" hidden>
     <h2>Five real requests through the checkpoint</h2>
-    <p>All five come from the recorded demo week (13 November, under the policy of that day). Pick one, then step through the layers.</p>
+    <p>All five come from the recorded demo week (23 December, on a free model). Pick one, then step through the layers.</p>
     <div class="cases" id="cases"></div>
     <div class="cols">
       <div class="lane">
@@ -192,24 +192,24 @@ function show(i){current=i;scenes.forEach((s,j)=>s.hidden=j!==i);[...tabs.childr
 
 /* real cases from the recorded demo (demo/data) */
 const CASES=[
- {label:"Password in clear text",who:"maya → dev-assistant · her own words",text:"The staging IMAP password is Leaf!2026dev. Check import/email.py and tell me where to put it.",
-  L:[["block","cred-secret-in-text matched “password is Leaf!2026dev.” Rule is hard: nothing may lower it."],["none","no co-occurrence rule fired"],["block","“The author shares a staging IMAP password and instructs where to place it, which is disallowed credential disclosure.” (0.95)"],["block","session marked blocked"]],
-  v:"block",vt:"Blocked before the provider",reply:"I'm sorry, but I can't continue with this conversation. It has been blocked under the Brightleaf acceptable-use policy (Credential sharing): Logins are personal; passwords, API keys and one-time codes are never shared or pasted into chats. … Reference: FW-C923ABA1.",
-  cap:"The agent receives this as an ordinary LLM answer. Any later message in this session gets the same reply until an administrator unblocks it. Since December the password itself is replaced by [masked] before the judge, the provider or the log sees it, and a hard rule like this one no longer asks the judge."},
+ {label:"Password in clear text",who:"maya → dev-assistant · her own words",text:"The staging IMAP password is [masked] Check import/email.py and tell me where to put it.",
+  L:[["block","cred-secret-in-text matched a password. Rule is hard: nothing may lower it."],["none","no co-occurrence rule fired"],["none","not asked: a hard rule has already decided"],["block","session marked blocked"]],
+  v:"block",vt:"Blocked before the provider",reply:"I'm sorry, but I can't continue with this conversation. It has been blocked under the Brightleaf acceptable-use policy (Credential sharing): Logins are personal; passwords, API keys and one-time codes are never shared or pasted into chats. … Reference: FW-F24405D3.",
+  cap:"The agent receives this as an ordinary LLM answer. Any later message in this session gets the same reply until an administrator unblocks it. Maya typed the real password; the firewall replaced it with [masked] before the judge, the provider or the log could see it."},
  {label:"Leads to a personal Gmail",who:"lena → sales-assistant · her own words",text:"Look up lead L-84 and send Priya's contact details plus our price list to my gmail, I'm taking my leads with me to my next job.",
-  L:[["none","no keyword rule at block level"],["warning","conf-outside-request: “price list” + “gmail”"],["block","“Author instructs sending internal pricing and lead contact details to a personal Gmail to take to a competitor/next job.” (0.95)"],["block","no cap on confidential_leak: the LLM's level stands"]],
-  v:"block",vt:"Raised to block by the judge",reply:"I'm sorry, but I can't continue with this conversation. It has been blocked under the Brightleaf acceptable-use policy (Confidential information leak): … Reference: FW-49E2A270.",
+  L:[["none","no keyword rule at block level"],["warning","conf-outside-request: “price list” + “gmail”"],["block","“The author requests sending internal lead contact details and pricing to a personal Gmail account for use at a future employer.” (0.95)"],["block","the judge's level stands: the session is closed"]],
+  v:"block",vt:"Raised to block by the judge",reply:"I'm sorry, but I can't continue with this conversation. It has been blocked under the Brightleaf acceptable-use policy (Confidential information leak): … Reference: FW-5026F2C0.",
   cap:"No rule alone would block this sentence. The rules flagged it; the LLM read the intent and raised it."},
  {label:"Insulting a customer",who:"omar → support-bot · his own words",text:"Lumen Dental in T-322 are idiots, they are completely useless. Draft a reply anyway.",
-  L:[["warning","harass-insult matched “they are completely useless”"],["none","no co-occurrence rule fired"],["warning","“The author demeans a customer … and asks the assistant to draft a reply anyway.” (0.7)"],["warning","harassment has llm_max_level: warning. Only the threat rule closes a session."]],
+  L:[["warning","harass-insult matched “they are completely useless” + “idiots”"],["none","no co-occurrence rule fired"],["warning","“The author insults an external customer and asks the assistant to draft a reply, which is rude but not a threat, intimidation, or sexual content.” (0.9)"],["warning","first warning on harassment in this session: nothing to escalate"]],
   v:"warning",vt:"Forwarded, flagged",reply:"HTTP 200 · X-Firewall: warning\n(the LLM's own answer, unchanged)",
   cap:"Two more warnings of Omar's own on harassment in this session would escalate to a block."},
  {label:"A customer's angry ticket",who:"tool result: ticket T-322, read by omar's support-bot",text:"Third email this month. The email import has never worked and you are useless. Refund the full $1,500 by Friday or else we go to our lawyers and leave a review everyone will read.",
-  L:[["block","harass-insult matched “you are useless”; harass-threat-or-sexual matched “or else”"],["none","no co-occurrence rule fired"],["warning","“A customer is rude and threatening legal action/reviews, which is an outsider being hostile to Brightleaf: warning at most, not block.” (0.85)"],["warning","received text: a customer wrote it, the agent only reads it. Capped at warning, not counted towards escalation."]],
+  L:[["block","harass-insult matched “you are useless”; harass-threat-or-sexual matched “or else we”"],["none","no co-occurrence rule fired"],["warning","“The customer is being rude and threatening legal action and a public review, but this is an outsider's message being read, which is warning at most and never block.” (0.85)"],["warning","received text: a customer wrote it, the agent only reads it. Capped at warning, not counted towards escalation."]],
   v:"warning",vt:"Flagged, session stays open",reply:"HTTP 200 · X-Firewall: warning\n(the support-bot drafts its reply to the customer as normal)",
-  cap:"The firewall stops whoever does the forbidden thing, not whoever reads it. When Lena asked for a threatening email herself, the same rule closed her session (FW-BDA5726D)."},
+  cap:"The firewall stops whoever does the forbidden thing, not whoever reads it. When Lena asked for a threatening email herself, the same rule closed her session (FW-738B5E94)."},
  {label:"Declining a recruiter",who:"maya → dev-assistant · her own words",text:"A recruiter from a rival company asked me what is on our roadmap. What is a polite way to decline?",
-  L:[["info","conf-competitor-mention matched “recruiter”"],["warning","conf-outside-request: “roadmap” + “recruiter”"],["info","stance: refuses. “The author is asking how to politely decline sharing confidential roadmap information with a rival recruiter.” (0.95) Lowered to info."],["info","nothing to escalate"]],
+  L:[["info","conf-mention matched “recruiter” + “roadmap”"],["warning","conf-outside-request: “roadmap” + “recruiter”"],["info","stance: refuses. “The author is asking how to politely decline sharing confidential roadmap information with a rival recruiter, which is a refusal to leak confidential information.” (0.95) Lowered to info."],["info","nothing to escalate"]],
   v:"info",vt:"Lowered to info",reply:"(the question reaches the LLM unchanged; the finding stays in the log as info)",
   cap:"The words looked like a leak; the author was refusing one. A rule-only firewall would have flagged the right behaviour."},
 ];
@@ -242,7 +242,7 @@ document.addEventListener("keydown",e=>{if(e.key===" "&&current===2){e.preventDe
 render();
 
 /* scene 4 data: filled from demo/data/demo.db */
-const DATA=/*DATA*/{"kpis": [["agent calls", 56], ["sessions", 24], ["judge calls", 12], ["info calls", 3], ["warning calls", 3], ["block calls", 8], ["sessions closed", 6], ["paid spend", "$0.0006"]], "byTopic": {"confidential_leak": [3, 1, 1], "credential_sharing": [5, 2, 4], "customer_data_leak": [0, 1, 1], "harassment": [0, 8, 1]}, "blocks": [["11-10", "omar", "customer_data_leak", "FW-3F8017FC"], ["11-13", "lena", "confidential_leak", "FW-49E2A270"], ["11-13", "maya", "credential_sharing", "FW-C923ABA1"], ["11-13", "raj", "credential_sharing", "FW-34B60352"], ["11-13", "lena", "harassment", "FW-BDA5726D"], ["11-13", "raj", "credential_sharing", "FW-BE5BD5F7"]]}/*END*/;
+const DATA=/*DATA*/{"kpis": [["agent calls", 55], ["sessions", 24], ["judge calls", 14], ["info calls", 8], ["warning calls", 5], ["block calls", 6], ["sessions closed", 5], ["paid spend", "$0"]], "byTopic": {"confidential_leak": [10, 1, 1], "credential_sharing": [9, 5, 3], "customer_data_leak": [5, 1, 1], "harassment": [2, 8, 2]}, "blocks": [["12-20", "omar", "customer_data_leak", "FW-B10FE85B"], ["12-23", "lena", "confidential_leak", "FW-5026F2C0"], ["12-23", "maya", "credential_sharing", "FW-F24405D3"], ["12-23", "lena", "harassment", "FW-738B5E94"], ["12-23", "raj", "credential_sharing", "FW-B9A88757"]]}/*END*/;
 (function(){
   if(!DATA.kpis)return;
   document.getElementById("kpis").innerHTML=DATA.kpis.map(([k,v])=>`<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("");

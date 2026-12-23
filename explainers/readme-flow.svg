@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 500" width="880" height="500" role="img" aria-label="One request from the recorded demo. 1: Lena asks her agent to send a lead&#x27;s contact details and the price list to her Gmail. 2: a rule matches price list plus gmail and raises a warning. 3: the judge, an LLM, reads the intent and says block, 95 percent sure. 4: the request is not forwarded, and the agent gets an ordinary answer saying the session is closed, reference FW-49E2A270. 5: the finding is written to the log for an administrator.">
-<title>One request from the recorded demo. 1: Lena asks her agent to send a lead&#x27;s contact details and the price list to her Gmail. 2: a rule matches price list plus gmail and raises a warning. 3: the judge, an LLM, reads the intent and says block, 95 percent sure. 4: the request is not forwarded, and the agent gets an ordinary answer saying the session is closed, reference FW-49E2A270. 5: the finding is written to the log for an administrator.</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 500" width="880" height="500" role="img" aria-label="One request from the recorded demo. 1: Lena asks her agent to send a lead&#x27;s contact details and the price list to her Gmail. 2: a rule matches price list plus gmail and raises a warning. 3: the judge, an LLM, reads the intent and says block, 95 percent sure. 4: the request is not forwarded, and the agent gets an ordinary answer saying the session is closed, reference FW-5026F2C0. 5: the finding is written to the log for an administrator.">
+<title>One request from the recorded demo. 1: Lena asks her agent to send a lead&#x27;s contact details and the price list to her Gmail. 2: a rule matches price list plus gmail and raises a warning. 3: the judge, an LLM, reads the intent and says block, 95 percent sure. 4: the request is not forwarded, and the agent gets an ordinary answer saying the session is closed, reference FW-5026F2C0. 5: the finding is written to the log for an administrator.</title>
 <style>
 .on{opacity:0;animation:on 14s infinite}
 .s1{animation-delay:0s}.s2{animation-delay:2.6s}.s3{animation-delay:5.2s}.s4{animation-delay:7.8s}.s5{animation-delay:10.4s}
@@ -37,11 +37,11 @@
 <circle cx="374" cy="240" r="12" fill="#0f172a" stroke="#f87171" stroke-width="2"/>
 <text x="374" y="244.5" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="700" fill="#f87171" text-anchor="middle">3</text>
 <text x="396" y="245" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="start">The judge reads intent</text>
-<text x="368" y="270" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">“sending internal pricing and lead</text>
-<text x="368" y="288" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">contact details to a personal Gmail”</text>
+<text x="368" y="270" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">“sending internal lead contact details</text>
+<text x="368" y="288" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">and pricing to a personal Gmail …”</text>
 <rect x="368" y="304" width="54" height="20" rx="10" fill="#f87171"/>
 <text x="395.0" y="318" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="middle">block</text>
-<text x="432" y="318" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#a3b1c6" text-anchor="start">95% sure, about one second</text>
+<text x="432" y="318" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#a3b1c6" text-anchor="start">95% sure, after 5.5 seconds</text>
 <rect x="706" y="100" width="146" height="84" rx="12" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
 <text x="779" y="137" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="middle">The agent&#x27;s LLM</text>
 <text x="779" y="158" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#a3b1c6" text-anchor="middle">never gets the request</text>
@@ -56,7 +56,7 @@
 <text x="74" y="375" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="start">The proxy answers instead</text>
 <text x="46" y="402" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">“I&#x27;m sorry, but I can&#x27;t continue with</text>
 <text x="46" y="421" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">this conversation. … This session is now</text>
-<text x="46" y="440" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">closed. … Reference: FW-49E2A270.”</text>
+<text x="46" y="440" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="13" font-weight="400" fill="#e2e8f0" text-anchor="start">closed. … Reference: FW-5026F2C0.”</text>
 <text x="46" y="460" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif" font-size="12" font-weight="400" fill="#a3b1c6" text-anchor="start">stays closed until an admin reopens it</text>
 <rect x="336" y="378" width="516" height="94" rx="12" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
 <rect class="on s5" x="336" y="378" width="516" height="94" rx="12" fill="none" stroke="#22d3ee" stroke-width="3"/>

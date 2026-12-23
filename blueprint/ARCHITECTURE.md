@@ -113,7 +113,7 @@ the judge's last 2,000 verdicts.
 | R-221 | `proxy/policy.py: Policy.mask`; `proxy/messages.py: map_text`; `proxy/firewall.py: Firewall.mask` |
 | R-224 | `eval/score.py`, `eval/cases.jsonl`, `eval/verdicts.json`; the floor is in `tests/test_eval.py` |
 | R-230, R-231 | `dashboard/server.py: TABLES`; `dashboard/static/index.html: renderSignals, openSession` |
-| R-042, R-242 | `demo/data/demo.db` (built by `demo/recording.py load --redate-days 7 --anchor 2026-11-13`) |
+| R-042, R-242 | `demo/data/demo.db` (built by `demo/recording.py load --redate-days 7 --anchor 2026-12-23`) |
 
 ## Extension points
 - **Your policy:** copy `proxy/firewall_topics.yaml`, change `organization`, `block_message` and the

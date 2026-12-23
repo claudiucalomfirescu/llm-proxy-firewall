@@ -15,9 +15,9 @@ Status: ✅ done · 🔜 in progress · ⏳ planned · 💤 parked
 | M8b · Received text never blocks on its own; spend cap since start; judge bake-off; demo re-recorded on the free model | R-220, R-023 | ✅ 2026-11-13 |
 | M9 · Accuracy score on labelled messages, with recorded judge verdicts | R-224 | ✅ 2026-12-23 |
 | M10 · Secrets masked; streams, other routes and odd request shapes covered; new gateway; code split into small modules | R-221…R-223, R-015, R-016, R-026 | ✅ 2026-12-23 |
+| M11 · Demo week, pictures, explainer and video from a new recording | R-042, R-242 | ✅ 2026-12-23 |
 
 ## Next
-- Re-record the demo week: the recording in `demo/data/` dates from 2026-11-13 and shows the policy of that day.
 - Labelled messages written by several people, or taken from real traffic. All current ones have one author (D-127).
 - Notifications: a webhook on `block_session`.
 
