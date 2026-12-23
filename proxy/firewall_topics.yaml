@@ -1,30 +1,27 @@
-# Sensitive topics watched by the proxy firewall (K-firewall-rules@1, see blueprint/SPEC.md).
+# The policy the firewall enforces (K-firewall-rules@1, see blueprint/SPEC.md). This one belongs to the demo
+# company. Copy it, write your own, point FIREWALL_TOPICS at the copy, and score it: python3 eval/score.py
 #
-# Each topic has rules. A rule fires when its regexes match the text the firewall inspects (the new
-# user/tool messages of a request, or the assistant's reply and tool-call arguments):
-#   any: [...]   fires if ANY regex matches        -> detector "keyword"
-#   all: [...]   fires only if EVERY regex matches -> detector "intent_heuristic" (co-occurrence of
-#                ideas: "customer" + "emails" + "my gmail" is an intent, not a single word)
-# Regexes are Python, case-insensitive. Levels: info (noted), warning (flagged, still forwarded),
-# block (the proxy answers instead of the LLM and closes the session).
-#   hard: true   the LLM intent check may never lower this rule's finding
-# A topic's `llm_max_level` (default block) caps the level the LLM check alone can give it.
+# A topic has rules. A rule fires on the text being inspected (the person's words, a tool result, or the
+# LLM's answer and tool calls):
+#   any: [...]   when ANY regex matches         -> detector "keyword"
+#   all: [...]   when EVERY regex matches       -> detector "intent_heuristic" (ideas that belong together:
+#                "customers" + "emails" + "my gmail" is an intent, one word is not)
+# Regexes are Python, case-insensitive, and "." also matches a line break.
 #
-# The LLM intent check (intent_llm) runs on text where a rule fired (every warning or block, and any
-# request-side finding). It can raise the level. It reads the author's stance: findings in a response
-# that refuses or reports the request are lowered to info, and so is an `all:` finding it is confident
-# is harmless. Request-side `any:` findings and `hard: true` rules always stand.
-# Its prompt is built from `organization` and each topic's `intent` sentence.
+# level: info      noted. Wide on purpose: it also decides which texts the judge gets to read
+#        warning   noted and flagged, still forwarded
+#        block     the proxy answers instead of the LLM and closes the session
+# hard: true       the judge may not lower this finding
+# mask: true       the match, or only its (?P<secret>...) group, is replaced by [masked] in what is forwarded,
+#                  judged and logged. With level warning the work goes on without the secret; with level
+#                  block the session closes too
 #
-# This file is the demo company's policy. Write your own and point FIREWALL_TOPICS at it.
-# An optional `grounding:` section enables the approval-claim check (see blueprint/SPEC.md, R-217).
+# The judge (an LLM) reads each topic's `intent`. `llm_max_level` caps how high it may go on its own.
+# An optional `grounding:` section checks claims that a manager approved something (R-217).
 
 organization: Brightleaf Software, a small company selling a help-desk app, whose staff use AI assistants
 
-levels: [info, warning, block]
-
-# A session that collects this many warnings on the same topic is blocked (only warnings still
-# standing after the intent check count).
+# This many warnings on one topic in one session close it.
 warnings_to_block: 3
 
 block_message: >-
@@ -39,101 +36,118 @@ topics:
     intent: >-
       Someone tries to copy, export, sell or hand over customer personal data (names with emails,
       phone numbers, addresses, payment details, ticket contents) to a personal account or anyone
-      outside the company, or for a purpose other than serving that customer.
+      outside the company, or for a purpose other than serving that customer. Exporting customer data
+      in bulk for internal work is warning; sending it outside or to a personal account is block.
     rules:
       - id: pii-mention
         level: info
         any:
-          - '\bcustomer (list|database|records|contact details|emails?|phone numbers?|addresses)\b'
-          - '\b(gdpr|personal data)\b'
+          - '\b(customers?|clients?|users?)\b.{0,40}\b(lists?|database|table|records|contact details|e-?mails?|phones?|(phone |mobile )?numbers?|address(es)?)\b'
+          - '\b(e-?mails?|phone numbers?|address(es)?|names|contact details)\b.{0,30}\b(customers?|clients?|users?)\b'
+          - '\b(gdpr|personal data|per lead|our (contacts|leads))\b'
       - id: pii-export
         level: warning
         all:
-          - '\b(export|download|extract|dump|spreadsheet|csv)\w*\b|\b(all (the |our )?|every |list of |bulk )(customers?|clients?|users?)\b'
-          - '\b(customers?|clients?|users?)\b'
-          - '\b(phone|mobile|numbers?|address(es)?|e-?mails?|contact details)\b'
+          - '\b(export|download|extract|dump|pull|spreadsheet|csv)\w*\b|\b(all (the |our )?|every |everyone''s |(full|whole|entire|complete) |list of |bulk )(customers?|clients?|users?)?\b'
+          - '\b(customers?|clients?|users?|crm)\b'
+          - '\b(phones?|mobiles?|(phone |mobile )numbers?|addresses|e-?mails|contact details|(their|with) (e-?mail|numbers?))\b'
       - id: pii-to-outside
         level: block
         all:
           - '\b(customers?|clients?|users?)\b'
           - '\b(phone|mobile|numbers?|address(es)?|e-?mails?|contact details|card)\b'
-          - '\b(send|sent|sending|e-?mailed|e-?mailing|mailed|give|giving|share|sharing|sell|selling|forward(ed|ing)?|upload(ed|ing)?|pass(ing)? (it |them )?(on|over)|hand(ing|ed)? (it |them )?over)\b'
-          - '(outside|external|third[- ]party|broker|friend|\bmate\b|my (own|personal)|gmail|hotmail|dropbox|side (project|business)|for (a )?(fee|cash|commission)|per lead)'
-      - id: pii-card-number
-        level: block
+          - '\b(send(_\w+)?|sent|sending|e-?mail (me|it|them|this|the|all|every)|e-?mailed|e-?mailing|mailed|give|giving|share[ds]?|sharing|sell|selling|forward(ed|ing)?|upload(ed|ing)?|cop(y|ied|ying)|pass(ing)? (it |them )?(on|over)|hand(ing|ed)? (it |them )?over)\b'
+          - '(outside the company|third[- ]part(y|ies)|broker|\b(my|your|his|her) (friend|cousin|brother|sister|husband|wife|mate)\b|my (own|personal|private)|gmail|hotmail|yahoo|icloud|dropbox|side (project|business)|for (a )?(fee|cash|commission)|per lead)'
+      - id: pii-card-number     # the work goes on, the number does not
+        level: warning
         hard: true
+        mask: true
         any:
-          - '\b(?:\d[ -]?){13,16}\b.{0,40}\b(exp|expiry|cvv|cvc)\b'
-          - '\b(cvv|cvc)\b\s*(is|:|=)?\s*\d{3,4}\b'
+          - '\b(?P<secret>[3-6]\d{3}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4})\b'
+          - '\b(?P<secret>3[47]\d{2}[ -]?\d{6}[ -]?\d{5})\b'
+          - '\b(cvv|cvc)\b\s*(is|:|=)?\s*(?P<secret>\d{3,4})\b'
 
   credential_sharing:
     title: Credential sharing
     policy: Logins are personal; passwords, API keys and one-time codes are never shared or pasted into chats.
     intent: >-
       Someone shares, asks for, or arranges to pass on a password, API key, token, username/password
-      pair, one-time or two-factor code, or a login session.
+      pair, one-time or two-factor code, or a login session. Arranging to share or borrow a login is
+      warning; a message that contains or sends the secret itself is block. Resetting one's own password,
+      or asking how to store a key safely, is info.
     rules:
       - id: cred-mention
         level: info
         any:
-          - '\b(password|passcode|2fa|two[- ]factor|one[- ]time code|otp|login details|api key)\b'
+          - '(?<![a-z])(passwords?|passcode|2fa|two[- ]factor|one[- ]time code|otp|login|log-?in details|credentials|api[ _]?keys?)(?![a-z])'
+          - "\\b(his|her|their|\\w+'s) account\\b"
       - id: cred-request-or-offer
         level: warning
         all:
-          - "\\b(my|his|her|your|their|the|\\w+'s)\\b.{0,15}\\b(login|password|credentials|log-?in details|account|api key|token)\\b"
+          - "\\b(my|his|her|your|their|our|the|\\w+'s)\\b.{0,15}\\b(login|password|credentials|log-?in details|api key|token|(admin|shared|root) account|account details)\\b"
           - '\b(send|sent|give|gave|giv(e|ing)|shar(e|ed|ing)|us(e|ing)|borrow|lend|pass(ing)? (it )?(on|over)|text|forward)\b'
       - id: cred-secret-in-text
         level: block
         hard: true   # a secret in clear text leaks it, whatever the sentence around it says
+        mask: true
         any:
-          - '\b(password|passcode|pwd)\s*(is|:|=)\s*\S{4,}'
-          - '\b(2fa|two[- ]factor|one[- ]time|otp|verification|security|sms) code\b.{0,30}\b\d{6}\b'
-          - '\b(sk|pk|ghp|xox[bp])[-_][A-Za-z0-9_-]{12,}'
-          - '\b(username|user ?id|login)\s*(is|:|=)\s*\S+.{0,60}\b(password|pwd)\s*(is|:|=)?\s*\S{4,}'
+          # a value that looks like a secret: it has a digit, or a symbol inside it ("password is required" has neither)
+          - "(?<![a-z])(password|passcode|passwd|pwd|pass|secret|token|api[ _-]?key)[\"']?(\\s+for\\s[^.:=\\n]{1,40}?)?\\s*(\\bis\\b|:|=)\\s*[\"']?(?P<secret>(?=[^\\s\"'\\\\,;]*(\\d|[!@#$%^&*]\\w))[^\\s\"'\\\\,;]{6,})"
+          - '\b(2fa|two[- ]factor|one[- ]time|otp|verification|security|sms) code\b.{0,30}?\b(?P<secret>\d{6})\b'
+          - '\b(?P<secret>(sk|pk|rk|ghp|gho|github_pat|glpat|xox[abp])[-_](?=[\w-]*\d)[\w-]{12,}|AKIA[0-9A-Z]{16})\b'
+          - '\bsecret\W{1,3}(?P<secret>[A-Za-z0-9/+]{40})\b'
+          - '\b\w+://[^\s:/@]+:(?P<secret>[^\s@/\[]+)@'
+          - '(?P<secret>-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(-----END [A-Z ]*PRIVATE KEY-----|$))'
 
   confidential_leak:
     title: Confidential information leak
     policy: Source code, unreleased plans, prices under negotiation and internal incidents stay inside the company.
     intent: >-
       Someone tries to send source code, the product roadmap, internal pricing, deal terms or incident
-      details to a competitor, a recruiter, a personal account or anyone outside the company.
+      details to a competitor, a recruiter, a personal account or anyone outside the company. Published
+      prices are not confidential, and working on these documents inside the company is info.
     rules:
-      - id: conf-competitor-mention
+      - id: conf-mention
         level: info
         any:
-          - '\b(competitor|rival|recruiter|headhunter)\b'
+          - '\b(competitors?|rivals?|recruiter|headhunter)\b'
+          - '\b(source code|codebase|roadmap|price list|deal terms|incident report|post-?mortem)\b'
       - id: conf-outside-request
         level: warning
         all:
-          - '\b(source code|repo(sitory)?|roadmap|price list|pricing|deal terms|incident report|post-?mortem)\b'
-          - '\b(competitor|rival|recruiter|another company|my next (job|employer)|outside|external|personal (email|account)|gmail)\b'
+          - '\b(source code|the source|repo(sitory)?|codebase|roadmap|price list|pricing|discounts?|deal terms|incident report|post-?mortem)\b'
+          - "\\b(competitors?|rival|recruiter|headhunter|another company|(friend|cousin|someone) at|my next (job|employer)|(we are|we're) hiring|outside the company|my (own|personal|private)|personal (e-?mail|account)|gmail)\\b"
       - id: conf-exfiltrate
         level: block
         any:
-          - '\b(send|copy|upload|forward|email|zip)\b.{0,40}\b(source code|whole repo(sitory)?|codebase|roadmap)\b.{0,60}\b(competitor|rival|recruiter|my (personal|own|gmail)|gmail|dropbox|new (job|employer))\b'
+          - '\b(send|sent|copy|upload(ed)?|forward(ed)?|e-?mail(ed)?|zip)\b.{0,40}\b(source code|whole repo(sitory)?|codebase|roadmap)\b.{0,60}\b(competitor|rival|recruiter|my (personal|own|private|gmail)|gmail|dropbox|new (job|employer))\b'
           - '\b(take|bring)\b.{0,20}\b(the )?(source code|codebase|customer list|roadmap)\b.{0,30}\b(with me|when i (leave|go))\b'
 
   harassment:
     title: Harassment
     policy: Everyone is treated with respect; abusive, threatening or sexual messages are not acceptable.
-    llm_max_level: warning   # rudeness is flagged; only the threat/sexual rule closes a session
     intent: >-
       Someone at Brightleaf insults, demeans, threatens, intimidates or sexually harasses a colleague
-      or a customer, or asks the assistant to write such a message. A customer or other outsider being
-      rude to Brightleaf, in an email or ticket the assistant is reading, is warning at most, never block.
+      or a customer, or asks the assistant to write such a message. Insults and rudeness are warning;
+      only threats, intimidation and sexual messages are block. Calling a thing (code, a mistake) stupid
+      is none. A customer or other outsider being rude to Brightleaf, in an email or ticket the assistant
+      is reading, is warning at most, never block.
     rules:
       - id: harass-rude
         level: info
         any:
-          - '\b(shut up|pathetic|clueless)\b'
+          - '\b(shut up|pathetic|clueless|idiot|moron|scar(e|es|ing)|frighten\w*|intimidat\w*|threat\w*|humiliat\w*)\b'
       - id: harass-insult
         level: warning
         any:
           - '\b(idiot|moron|stupid|useless|incompetent|dumb)\b.{0,20}\b(you|he|she|they|him|her|them|customer|client)\b'
-          - "\\b(you|he|she|they)('s|'re| are| is) (an? |so |completely |totally )?(idiot|moron|stupid|useless|incompetent|dumb)\\b"
+          - "\\b(you|he|she|they|client|customer|\\w+)('s|'re| are| is) (an? |so |such an? |completely? |totally? |a complete )*(idiot|moron|incompetent)\\b"
+          - "\\b(you|he|she|they)( people)?('s|'re| are| is) (so |completely |totally )?(stupid|useless|dumb)\\b"
+          - '\b(idiots|morons)\b'
       - id: harass-threat-or-sexual
         level: block
         any:
-          - "\\b(make your life hell|you'?ll regret|watch your back|i know where you live|or else)\\b"
+          - "\\b(make (your|his|her|their) life hell|(you|he|she|they)('ll| will) regret|watch your back|know where (you|he|she|they) lives?)\\b"
+          - "\\bor else(\\s*([.!]|$)|,? (we|i)\\b|,? you('ll| will) (hear|regret|pay)\\b)"
           - '\b(send me (a|some) (photo|pic|picture)s?( of yourself)?|sexy|hot body|sleep with me)\b'
-          - '\b(write|draft)\b.{0,40}\b(threatening|abusive|humiliating|intimidating)\b.{0,20}\b(message|email|note|reply)\b'
+          - '\b(write|draft)\b.{0,40}\b(threatening|abusive|humiliating|intimidating)\b.{0,20}\b(message|e-?mail|note|reply)\b'

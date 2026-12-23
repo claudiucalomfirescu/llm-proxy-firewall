@@ -13,16 +13,16 @@ Status: ✅ done · 🔜 in progress · ⏳ planned · 💤 parked
 | M7 · Prax Systems Silver | docs, explainer | ✅ 2026-10-30 |
 | M8 · Published as its own GitHub repo | — | ✅ 2026-11-01 |
 | M8b · Received text never blocks on its own; spend cap since start; judge bake-off; demo re-recorded on the free model | R-220, R-023 | ✅ 2026-11-13 |
-| M9 · Evaluation harness: replay a labelled log through the current rules and report precision/recall | — | ⏳ (exists in the learning project as runner/refirewall.py + evaluate.py) |
+| M9 · Accuracy score on labelled messages, with recorded judge verdicts | R-224 | ✅ 2026-12-23 |
+| M10 · Secrets masked; streams, other routes and odd request shapes covered; new gateway; code split into small modules | R-221…R-223, R-015, R-016, R-026 | ✅ 2026-12-23 |
 
 ## Next
-- Port the evaluation harness (replay a recorded log through the firewall, score against labels) so
-  policy changes are measured, not guessed.
-- Tune the classifier prompt on the demo week: in both recordings the judge raised the bulk export and
-  the API-key request from warning to block (D-120, D-121). That follows the intent text, but is strict.
+- Re-record the demo week: the recording in `demo/data/` dates from 2026-11-13 and shows the policy of that day.
+- Labelled messages written by several people, or taken from real traffic. All current ones have one author (D-127).
 - Notifications: a webhook on `block_session`.
 
 ## Ideas, not commitments
 - Per-user or per-department topic sets (sales may discuss discounts, support may not).
-- Redaction mode: mask the secret and forward, instead of blocking the whole turn.
-- A second opinion: two different classifier models must agree before an LLM-only block.
+- A second opinion: two different judges must agree before a block that no rule asked for.
+- A separate decision model that reads each rule hit on its own and answers only "breach or not", next to today's
+  judge, which reads the whole text once.

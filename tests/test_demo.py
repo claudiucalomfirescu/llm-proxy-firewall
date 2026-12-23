@@ -1,6 +1,6 @@
 """The demo: offline run, recorded data, the fixture other repos test against, and self-containment.
 
-    python3 -m unittest -v tests.test_demo
+    python3 -m unittest discover -s tests -p test_demo.py
 """
 import ast
 import glob
@@ -106,8 +106,6 @@ class DemoTest(unittest.TestCase):
 
 class SelfContainedTest(unittest.TestCase):
     """Proves: R-100, R-101"""
-    STDLIB_ONLY = ["proxy", "dashboard"]
-
     def imports(self, path):
         tree = ast.parse(open(path, encoding="utf-8").read())
         for node in ast.walk(tree):
@@ -120,21 +118,13 @@ class SelfContainedTest(unittest.TestCase):
         names = set()
         for p in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
             names.add(os.path.splitext(os.path.basename(p))[0])
-        return names | {"client"}
+        return names
 
-    def test_R100_proxy_and_dashboard_need_only_the_standard_library(self):
-        allowed = set(sys.stdlib_module_names) | self.local_modules() | {"yaml"}  # yaml: the firewall topics file only
-        for d in self.STDLIB_ONLY:
-            for p in glob.glob(os.path.join(ROOT, d, "*.py")):
-                with self.subTest(p=p):
-                    self.assertEqual(set(self.imports(p)) - allowed, set())
-
-    def test_R101_no_imports_from_outside_the_folder(self):
-        allowed = set(sys.stdlib_module_names) | self.local_modules() | {"openai", "yaml"}
+    def test_R100_R101_only_the_standard_library_pyyaml_and_this_folder(self):
+        allowed = set(sys.stdlib_module_names) | self.local_modules() | {"yaml"}  # yaml: the policy file
         for p in glob.glob(os.path.join(ROOT, "**", "*.py"), recursive=True):
             with self.subTest(p=p):
                 self.assertEqual(set(self.imports(p)) - allowed, set())
-                self.assertNotIn("..", "".join(l for l in open(p) if "sys.path" in l and ".." in l and "ROOT" not in l))
 
 
 if __name__ == "__main__":

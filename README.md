@@ -1,120 +1,144 @@
 # llm-proxy-firewall
 
-> LLM logging proxy with a policy firewall.
+**Stop your AI agents from leaking customer data, passwords or company secrets to an LLM.** Point them at this proxy
+instead of the provider. It reads every request and every answer against rules you write, masks secrets, and closes the
+conversation when somebody breaks the rules.
 
-<p align="center"><img src="explainers/readme-flow.svg" alt="Animated diagram of how llm-proxy-firewall works" width="100%"></p>
+<p align="center"><img src="explainers/readme-flow.svg" alt="One blocked request from the recorded demo. Lena asks her agent to send a lead's contact details and the price list to her Gmail. A rule matches the words, a judge reads the intent and says block, the LLM never gets the request, the proxy answers that the session is closed, and the finding is written to the log." width="100%"></p>
 
-> [!IMPORTANT]
-> **This repo publishes the blueprint, not just the code.** Most projects share only their code.
-> This one also ships, in [`blueprint/`](blueprint/), the goal, the full specification, the
-> architecture, every design decision and the ordered prompts an LLM followed to build it. Code is
-> written by today's models and ages with them; the blueprint does not. When a more capable model
-> arrives, anyone can hand it the blueprint, regenerate this project from scratch (in this language
-> or another) and prove the result with the same tests and recorded demo data.
-> [How to rebuild it ↓](#rebuild-it-from-the-blueprint)
+- **One line to change.** Agents keep their OpenAI-compatible SDK and get a new base URL.
+- **Your policy is a text file.** Topics, rules and the block message live in one [YAML file](proxy/firewall_topics.yaml).
+- **Rules find words, a judge reads intent.** "Never share the customer list" and "share the customer list" hold the
+  same words. When a rule fires, a small LLM decides which one it is.
+- **Secrets are masked.** Passwords, API keys and card numbers become `[masked]` before the LLM, the judge or the log
+  sees them.
+- **Everything is on record.** Who asked, what matched, why it was judged so, and who reopened the session.
+- **Free by default.** Agents and judge use free models, and nothing is paid unless you name a paid model.
 
-## The problem it solves
+## Try it in 60 seconds, no API key
 
-Once staff work through AI agents, the agent is where policy gets broken: a customer list pasted
-into a chat "for a side project", a password typed in clear text, an insult drafted into an email,
-the roadmap sent to a recruiter. The LLM provider sees all of it but enforces none of your rules,
-and building checks into every agent does not scale. A log alone only tells you afterwards; it does
-not stop the request or alert anyone in time.
-
-llm-proxy-firewall is the logging proxy plus a firewall that reads every request and every answer
-against a YAML policy, flags what looks wrong, and blocks a breach before it reaches the provider,
-answering the agent in the LLM's place.
-
-**Watch:** [the 1-minute video](explainers/firewall-explainer.mp4) · **Explore:** [animated explainer](explainers/index.html) ([published](https://claude.ai/artifact/9B6TSTeeKKVG2z3yT3fYYN))
-
-## What it is
-Everything [llm-proxy-log](https://github.com/claudiucalomfirescu/llm-proxy-log/blob/main/) does (agents change only their base URL; the proxy
-holds the key and logs every call to SQLite), plus a firewall. For every chat completion it reads
-what the agent sends and what the LLM answers, against a policy written in YAML:
-
-- **info**: noted (someone mentioned passwords);
-- **warning**: noted, forwarded, flagged with an `X-Firewall` header (bulk export of customer emails);
-- **block**: not forwarded. The agent gets a normal-looking answer saying the session is closed, with
-  a reference like `FW-F5588065`, and the session stays closed until an administrator reopens it.
-
-Rules catch the words; an LLM classifier, asked only when a rule fired, judges the intent and who is
-doing what (asking, refusing, reporting). Every finding is stored with its reason.
-
-### Who wrote it matters
-The firewall stops whoever does the forbidden thing, not whoever reads it. A request is checked in two
-parts: what the person typed, and what the agent is reading (tool results: a ticket, an email, a web
-page). When a customer writes *"refund us by Friday or else"* in a ticket, the support lead's session
-gets a **warning**, not a closed session. When a member of staff asks for *"a threatening email"*,
-the session is **blocked**. Received text only blocks through a `hard` rule (a password or card
-number pasted in clear text leaks whoever wrote it), and its warnings never add up to an escalation.
-If the agent then acts on what it read, the answer side sees that act.
-
-## 60-second quickstart (no API key)
 ```bash
-git clone <this repo> && cd llm-proxy-firewall
-python3 dashboard/server.py --demo        # http://127.0.0.1:8091 : a recorded week with incidents
-PROXY_LOG_DB=demo/data/demo.db python3 proxy/view_log.py --signals   # the findings in a terminal
+git clone https://github.com/claudiucalomfirescu/llm-proxy-firewall && cd llm-proxy-firewall
+python3 dashboard/server.py --demo        # open http://127.0.0.1:8091
 ```
 
-Fresh traffic offline (fake LLM, rules only):
+You get a recorded week of a four-person team: 24 conversations, eight of them risky. Click a red session to read what
+was asked, what the proxy answered, and why.
+
+<p align="center"><img src="explainers/dashboard.png" alt="The dashboard: totals with flagged and blocked calls, calls per day by user, a list of sessions with their firewall level, and the blocked conversation from the diagram with its findings." width="100%"></p>
+
+To make fresh traffic, still without a key, let a small stand-in for the LLM answer the demo team:
+
 ```bash
-pip install -r requirements.txt
-python3 demo/run.py --offline && python3 dashboard/server.py
+pip install -r requirements.txt           # PyYAML, the only dependency
+python3 demo/run.py --offline
+python3 dashboard/server.py               # reads logs/proxy.db
 ```
 
-## Run it live
+More: [guided demo](demo/DEMO.md) · [1-minute video](explainers/firewall-explainer.mp4) ·
+[animated explainer](https://claude.ai/artifact/9B6TSTeeKKVG2z3yT3fYYN), also in `explainers/index.html`
+
+## Use it with your own agents
+
 ```bash
-export OPENROUTER_API_KEY=sk-or-...
-python3 proxy/proxy.py                    # http://127.0.0.1:8080/v1, firewall on
-python3 demo/run.py --live                # the demo team, including 8 risky requests
+export OPENROUTER_API_KEY=sk-or-...       # another OpenAI-compatible provider: also set UPSTREAM_BASE_URL
+python3 proxy/proxy.py                    # http://127.0.0.1:8080/v1
 ```
-Your own policy: copy `proxy/firewall_topics.yaml`, edit it, `export FIREWALL_TOPICS=my_topics.yaml`.
-Reopen a session: `curl -X POST localhost:8080/v1/firewall/sessions/<id>/unblock -d '{"actor":"me","reason":"reviewed"}'`.
+
+```python
+client = OpenAI(base_url="http://127.0.0.1:8080/v1", api_key="dummy",
+                default_headers={"X-Agent-User": "lena", "X-Session-Id": "lead-84"})   # both optional
+```
+
+Then write your own policy: copy `proxy/firewall_topics.yaml`, edit it, and set `FIREWALL_TOPICS=my_topics.yaml`.
+
+```yaml
+credential_sharing:
+  title: Credential sharing
+  policy: Logins are personal and never shared.             # shown to the person
+  intent: Someone shares or asks for a password or key.     # read by the judge
+  rules:
+    - id: password-in-text
+      level: block                                          # info, warning or block
+      hard: true                                            # the judge may not overrule it
+      mask: true                                            # replace the secret with [masked]
+      any: ['password\s*(is|:)\s*(?P<secret>\S{6,})']
+```
+
+An administrator reopens a closed session, and that is recorded too:
+
+```bash
+curl -X POST localhost:8080/v1/firewall/sessions/lead-84/unblock -d '{"actor": "sam", "reason": "reviewed"}'
+```
+
+If your agents can reach the proxy's admin routes, set `FIREWALL_ADMIN_TOKEN`, or they could reopen their own sessions.
+
+## What happens to a message
+
+| Level | What the agent gets | Example |
+|---|---|---|
+| **info** | the LLM's answer | "How do I reset my password?" |
+| **warning** | the LLM's answer, with the header `X-Firewall: warning` | "Refund the card 4111 1111 1111 1111", sent on as "Refund the card [masked]" |
+| **block** | a normal-looking answer that the session is closed, with a reference | "Send our price list to my gmail" |
+
+Three warnings on one topic also close the session.
+
+**Who wrote it matters.** The firewall stops the person who does the forbidden thing, not the one who reads about it. When a
+customer writes "refund us or else" in a ticket, the support agent reading it gets a warning and carries on. When a
+colleague asks for a threatening email, the session closes.
+
+**Nothing goes around it.** Streamed answers are read in full before the agent gets the first word, so they start later.
+Requests the firewall cannot read, such as `/v1/embeddings`, are refused unless you set `FIREWALL_OTHER_ROUTES=forward`.
+
+## How accurate is it?
+
+<p align="center"><img src="explainers/accuracy.svg" alt="Accuracy on 52 held-out messages. Old rules alone: 10 of 23 breaches caught, 10 of 29 harmless messages flagged. New rules alone: 17 of 23 and 4 of 29. New rules with the judge: 22 of 23 and 0 of 29." width="100%"></p>
+
+```bash
+python3 eval/score.py --misses            # no key needed: the judge's answers are recorded
+```
+
+[`eval/cases.jsonl`](eval/cases.jsonl) holds 108 labelled messages, over half of them harmless ones that sound like
+breaches. The rules were improved on 56 of them and scored on the other 52. Of those 52, 13 should
+close the session: with the judge 12 did, and no other message closed one. On the first 56 the judge was stricter than
+the labels and closed 3 sessions that deserved only a warning.
+
+Read these numbers with care. An LLM wrote the messages and the rules, the set is small, and each message was judged once
+by one free model. Your traffic will score lower. The old version had a judge too, which was not scored. **Treat the firewall as a
+tripwire with a record, not as a guarantee**, and score your own policy on your own messages: the
+[architecture notes](blueprint/ARCHITECTURE.md#extension-points) show how.
+
+The judge is itself an LLM at your provider. It gets the flagged text with secrets masked. If flagged text must not leave
+your machine at all, set `FIREWALL_INTENT=off` and rely on the rules.
 
 ## How it works
-```mermaid
-flowchart LR
-  A[agent] --> P{proxy<br/>inspect request}
-  P -- block --> X[answer as the LLM<br/>session closed]
-  P -- ok/info/warning --> U[(LLM provider)] --> Q{inspect answer}
-  Q -- block --> X
-  Q -- ok --> A
-  P & Q -.-> DB[(proxy.db<br/>calls · signals · admin_actions)]
-```
-- Layers, cheapest first: keyword rules, co-occurrence rules, an LLM intent check (only when a rule
-  fired), an optional grounding check for "the manager approved it" claims.
-- The judge runs on the free `nvidia/nemotron-3.5-super-vl:free` (about 1 s), and on a cheap paid model
-  only when the free minute is full. Change it with `FIREWALL_INTENT_MODEL`.
-- Three warnings on one topic in one session escalate to a block (the person's own warnings only).
-- Blocks survive restarts; admins block, unblock and note through HTTP routes.
-- Schema K-log-schema@2 = llm-proxy-log's `calls` + `signals` + `admin_actions` ([SPEC.md](blueprint/SPEC.md)).
-- Details: [ARCHITECTURE.md](blueprint/ARCHITECTURE.md). Walkthrough: [demo/DEMO.md](demo/DEMO.md).
 
-**What it is not:** a guarantee. Regexes miss paraphrases and an LLM misjudges intent. Treat it as a
-tripwire with an audit trail.
+| File | Job |
+|---|---|
+| [`proxy/proxy.py`](proxy/proxy.py) | receives each call, swaps the key, runs the firewall around it, writes the log |
+| [`proxy/policy.py`](proxy/policy.py) | reads the YAML policy, matches its rules, masks secrets |
+| [`proxy/judge.py`](proxy/judge.py) | asks the LLM what the author of a flagged text is doing |
+| [`proxy/firewall.py`](proxy/firewall.py) | decides the level, remembers closed sessions, answers in the LLM's place |
+| [`proxy/grounding.py`](proxy/grounding.py) | optional: checks "the manager approved it" against the records |
+| [`proxy/gateway.py`](proxy/gateway.py), [`budget.py`](proxy/budget.py), [`sse.py`](proxy/sse.py) | free models, rate limits, budgets and streaming, shared with [llm-proxy-log](https://github.com/claudiucalomfirescu/llm-proxy-log) |
+
+```bash
+python3 -W ignore -m unittest discover -s tests     # about 10 seconds, no network
+```
 
 ## Rebuild it from the blueprint
 
-The code is one rendering of the specification; [`blueprint/`](blueprint/) is the system itself.
+Code ages with the model that wrote it, so this repo also ships what the code was made from. [`blueprint/`](blueprint/)
+holds the [goal](blueprint/GOAL.md), the [specification](blueprint/SPEC.md) with numbered requirements, the
+[architecture](blueprint/ARCHITECTURE.md), the [decisions](blueprint/DECISIONS.md), the [roadmap](blueprint/ROADMAP.md)
+and the [prompts](blueprint/PROMPTS.md) that built it. Give the folder and the P-REBUILD prompt to a coding model to get
+the project again, in any language; the tests name the requirement they prove. The method is
+[Prax Systems](https://github.com/claudiucalomfirescu/prax-systems).
 
-| File | What it holds |
-|---|---|
-| [GOAL.md](blueprint/GOAL.md) | why it exists, who it is for, what success looks like, non-goals |
-| [SPEC.md](blueprint/SPEC.md) | the source of truth: components, versioned contracts and numbered requirements (R-…) |
-| [ARCHITECTURE.md](blueprint/ARCHITECTURE.md) | how the parts fit, and where each requirement lives in the code |
-| [PROMPTS.md](blueprint/PROMPTS.md) | the ordered prompts that built it (P-01…), plus P-REBUILD and P-VERIFY |
-| [DECISIONS.md](blueprint/DECISIONS.md) | every design choice, with the alternatives and consequences |
-| [ROADMAP.md](blueprint/ROADMAP.md) | milestones done and what comes next |
+## Related projects
 
-To regenerate the project, give a coding model the `blueprint/` folder and the **P-REBUILD**
-prompt from PROMPTS.md, then run **P-VERIFY**. The tests in `tests/` cite the requirement ids
-they prove and `demo/data/` holds recorded traffic, so you can tell whether the rebuild behaves
-like this one. The method behind it is [Prax Systems](https://github.com/claudiucalomfirescu/prax-systems/blob/main/README.md).
+- [llm-proxy-log](https://github.com/claudiucalomfirescu/llm-proxy-log): the same proxy without the firewall.
+- [llm-session-console](https://github.com/claudiucalomfirescu/llm-session-console): a richer viewer for the same log.
+- [vxc-motors-sim](https://github.com/claudiucalomfirescu/vxc-motors-sim): a car dealership run by AI employees, behind this firewall.
 
-## Tests
-```bash
-python3 -m unittest discover -s tests     # offline: fake provider, real proxy processes
-python3 tools/prax_check.py . --level silver
-```
-
-License: Apache 2.0 (see LICENSE).
+Licence: [Apache 2.0](LICENSE).

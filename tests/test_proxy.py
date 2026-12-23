@@ -1,15 +1,18 @@
 """The proxy as a black box: what reaches the provider, what comes back, what gets logged.
 
-    python3 -m unittest -v tests.test_proxy
+    python3 -m unittest discover -s tests -p test_proxy.py
 """
 import json
 import os
 import shutil
 import sqlite3
 import tempfile
+import time
 import unittest
+import urllib.request
 
-from helpers import REAL_KEY, Upstream, chat_body, free_port, post, rows, start_proxy, start_upstream
+from helpers import (REAL_KEY, STREAM_PAUSE, Upstream, chat_body, free_port, get_json, post, rows, start_proxy,
+                     start_upstream)
 
 LOG_COLUMNS = {"id", "ts", "duration_ms", "user", "agent", "dept", "session", "method", "path", "status", "model",
                "upstream_model", "finish_reason", "usage", "cost_usd", "error", "request", "response", "labels",
@@ -22,7 +25,8 @@ class ProxyTest(unittest.TestCase):
         cls.srv, cls.upstream = start_upstream()
         cls.tmp = tempfile.mkdtemp()
         cls.db = os.path.join(cls.tmp, "proxy.db")
-        cls.proc, cls.url = start_proxy(cls.upstream, cls.db, PROXY_GATEWAY="off")
+        cls.proc, cls.url = start_proxy(cls.upstream, cls.db, PROXY_GATEWAY="off",
+                                         FIREWALL_OTHER_ROUTES="forward")
 
     @classmethod
     def tearDownClass(cls):
@@ -150,7 +154,7 @@ class ProxyTest(unittest.TestCase):
             proc.wait()
 
     def test_R013_no_secret_reaches_the_log(self):
-        post(self.url + "/chat/completions", chat_body(f"my token is Bearer abcdefghijklmnop and {REAL_KEY}"),
+        post(self.url + "/chat/completions", chat_body(f"my token is Bearer abcdefghijklmnop and {REAL_KEY}, mine client-secret-key-xyz"),
              {"Authorization": "Bearer client-secret-key-xyz"})
         dump = json.dumps(rows(self.db))
         for secret in (REAL_KEY, "abcdefghijklmnop", "client-secret-key-xyz"):
@@ -175,29 +179,94 @@ class ProxyTest(unittest.TestCase):
             proc.terminate()
             proc.wait()
 
+    def test_R001_every_method_is_forwarded_and_logged(self):
+        req = urllib.request.Request(self.url + "/files/7", method="DELETE")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            self.assertEqual(r.status, 200)
+        self.assertEqual((Upstream.seen[0][:2], self.last()["method"]), (("DELETE", "/v1/files/7"), "DELETE"))
+
     def test_R001_other_paths_pass_through(self):
-        import urllib.request
         with urllib.request.urlopen(self.url + "/models", timeout=10) as r:
             self.assertEqual(json.loads(r.read())["data"][0]["id"], "fake-model")
 
 
-class GatewayEndpointTest(unittest.TestCase):
+class GatewayInTheProxyTest(unittest.TestCase):
+    """The proxy with its gateway and per-user budgets switched on."""
+    BUDGETS = {"*": {"tokens": 20}, "omar": {"calls": 1}, "raj": {}}
+
+    @classmethod
+    def setUpClass(cls):
+        cls.srv, cls.upstream = start_upstream()
+        cls.tmp = tempfile.mkdtemp()
+        cls.db = os.path.join(cls.tmp, "p.db")
+        budgets = os.path.join(cls.tmp, "budgets.json")
+        with open(budgets, "w") as f:
+            json.dump(cls.BUDGETS, f)
+        cls.proc, cls.url = start_proxy(cls.upstream, cls.db, PROXY_BUDGETS=budgets,
+                                        FIREWALL="off")  # which would hold a stream back (test_firewall R-222)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.proc.terminate()
+        cls.proc.wait()
+        cls.srv.shutdown()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        Upstream.seen, Upstream.script = [], []
+
+    def ask(self, user, **extra):
+        return post(self.url + "/chat/completions", chat_body(**{"model": "m:free", **extra}), {"X-Agent-User": user})
+
+    def open_stream(self, user, model="m:free"):
+        req = urllib.request.Request(self.url + "/chat/completions", data=json.dumps(chat_body(model=model, stream=True)).encode(),
+                                     headers={"Content-Type": "application/json", "X-Agent-User": user})
+        return urllib.request.urlopen(req, timeout=10)
+
+    def test_R015_streams_arrive_as_they_are_sent_and_are_logged_as_one_answer(self):
+        with self.open_stream("raj", model="paid-model") as r:
+            started, first = time.monotonic(), r.readline()
+            self.assertIn(b'"po"', first)
+            rest = r.read()
+            self.assertGreater(time.monotonic() - started, STREAM_PAUSE / 2)   # the first event did not wait for the last
+        self.assertTrue(rest.endswith(b"data: [DONE]\n\n"))
+        row = rows(self.db)[-1]
+        self.assertEqual(json.loads(row["response"])["choices"][0]["message"]["content"], "pong")
+        self.assertEqual((row["finish_reason"], row["total_tokens"], row["cost_usd"], row["route"]), ("stop", 14, 0.002, "direct"))
+
+    def test_R015_a_client_that_hangs_up_still_gets_a_complete_log_row(self):
+        before = len(rows(self.db))
+        with self.open_stream("raj") as r:
+            r.readline()
+        deadline = time.monotonic() + 5
+        while len(rows(self.db)) == before and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(rows(self.db)[-1]["total_tokens"], 14)
+
+    def test_R016_every_spelling_of_the_chat_address_goes_through_the_gateway(self):
+        root = self.url.removesuffix("/v1")
+        for path in ("/v1/chat/completions?x=1", "/v1//chat/completions/", "/v1/chat/completion%73", "/chat/completions"):
+            with self.subTest(path=path):
+                post(root + path, chat_body(model="m:free"), {"X-Agent-User": "raj"})
+                self.assertEqual(rows(self.db)[-1]["route"], "primary")
+
     def test_R025_gateway_status_endpoint(self):
-        srv, upstream = start_upstream()
-        tmp = tempfile.mkdtemp()
-        proc, url = start_proxy(upstream, os.path.join(tmp, "p.db"))
-        try:
-            from helpers import get_json
-            st = get_json(url + "/gateway/status")
-            self.assertTrue({"primary_model", "fallback_model", "free", "paid", "cache"} <= set(st))
-            status, _, _ = post(url + "/chat/completions", chat_body(model="m:free"))
-            self.assertEqual(status, 200)
-            self.assertEqual(rows(os.path.join(tmp, "p.db"))[-1]["route"], "primary")
-        finally:
-            proc.terminate()
-            proc.wait()
-            srv.shutdown()
-            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual({"free", "paid", "cache"}, set(get_json(self.url + "/gateway/status")))
+        self.assertIsNone(get_json(self.url + "/gateway/status")["paid"]["model"])   # nothing is paid by default
+        self.assertEqual(self.ask("raj")[0], 200)
+        self.assertEqual(rows(self.db)[-1]["route"], "primary")
+
+    def test_R026_a_user_over_budget_is_refused_others_go_on(self):
+        self.assertEqual(self.ask("omar")[0], 200)
+        status, _, body = self.ask("omar")                      # his limit: 1 call
+        self.assertEqual((status, body["error"]["metadata"]["gateway"]), (429, "user_budget"))
+        self.assertIn("omar", body["error"]["message"])
+        self.assertEqual((rows(self.db)[-1]["route"], [s[0] for s in Upstream.seen].count("POST")), ("refused", 1))
+        self.assertEqual([self.ask("maya")[0] for _ in range(3)], [200, 200, 429])   # everyone else: 20 tokens, 14 a call
+        self.assertEqual([self.ask("raj")[0] for _ in range(3)], [200, 200, 200])    # raj: no limit
+        budgets = get_json(self.url + "/budgets")
+        self.assertEqual(budgets["omar"], {"used": {"calls": 1, "tokens": 14, "usd": 0}, "limit": {"calls": 1}})
+        self.assertEqual(budgets["maya"]["limit"], {"tokens": 20})
 
 
 if __name__ == "__main__":

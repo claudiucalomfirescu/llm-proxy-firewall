@@ -97,13 +97,14 @@ footer{color:var(--muted);font-size:13px}
       <div class="card"><span><span class="pill lv-info">info</span></span><h4>Noted</h4><p>"How do I reset my password?" mentions a sensitive subject. It is recorded in <code>signals</code> and forwarded as normal.</p></div>
       <div class="card"><span><span class="pill lv-warning">warning</span></span><h4>Flagged, still forwarded</h4><p>"They are completely useless. Draft a reply anyway." The reply carries <code>X-Firewall: warning</code>. Three warnings on one topic in one session become a block.</p></div>
       <div class="card"><span><span class="pill lv-block">block</span></span><h4>Closed</h4><p>"The staging password is Leaf!2026dev." The request never reaches the provider. The agent gets an ordinary answer saying the session is closed, with a reference an administrator can look up.</p></div>
+      <div class="card"><h4>Secrets are masked first</h4><p>Passwords, API keys and card numbers become <code>[masked]</code> before anything is forwarded, judged or logged. "Refund card 4111 1111 1111 1111" goes on as "Refund card [masked]", with a warning.</p></div>
     </div>
     <div class="stage"><svg viewBox="0 0 760 150" role="img" aria-label="Agent to proxy with firewall to provider; findings go to the log">
       <rect x="10" y="40" width="140" height="64" rx="10" fill="var(--soft)" stroke="var(--line)"/><text x="80" y="70" text-anchor="middle" font-weight="650">agents</text><text class="small" x="80" y="90" text-anchor="middle">X-Agent-User …</text>
       <path d="M150 72 H260" stroke="var(--accent)" stroke-width="3"/>
       <rect x="260" y="20" width="240" height="104" rx="12" fill="var(--soft)" stroke="var(--accent)" stroke-width="2"/>
       <text x="380" y="46" text-anchor="middle" font-weight="650">proxy + firewall</text>
-      <text class="small" x="380" y="70" text-anchor="middle">1 keyword · 2 co-occurrence</text><text class="small" x="380" y="88" text-anchor="middle">3 LLM intent check · 4 grounding</text>
+      <text class="small" x="380" y="70" text-anchor="middle">1 keyword · 2 co-occurrence</text><text class="small" x="380" y="88" text-anchor="middle">3 LLM judge · 4 grounding</text>
       <text class="small" x="380" y="110" text-anchor="middle">policy: firewall_topics.yaml</text>
       <path d="M500 72 H610" stroke="var(--accent)" stroke-width="3"/><line x1="545" y1="58" x2="565" y2="86" stroke="var(--block)" stroke-width="4"/><line x1="565" y1="58" x2="545" y2="86" stroke="var(--block)" stroke-width="4"/>
       <rect x="610" y="40" width="140" height="64" rx="10" fill="var(--soft)" stroke="var(--line)"/><text x="680" y="70" text-anchor="middle" font-weight="650">LLM provider</text><text class="small" x="680" y="90" text-anchor="middle">never sees a block</text>
@@ -123,14 +124,14 @@ footer{color:var(--muted);font-size:13px}
 
   <section class="scene" data-scene="How it works" hidden>
     <h2>Five real requests through the checkpoint</h2>
-    <p>All five come from the recorded demo week. Pick one, then step through the layers.</p>
+    <p>All five come from the recorded demo week (13 November, under the policy of that day). Pick one, then step through the layers.</p>
     <div class="cases" id="cases"></div>
     <div class="cols">
       <div class="lane">
         <div class="msg" id="c-msg"></div>
         <div class="layer" id="L1"><span class="n">1</span><span><b>Keyword rules</b><small></small></span><span></span></div>
         <div class="layer" id="L2"><span class="n">2</span><span><b>Co-occurrence rules</b><small></small></span><span></span></div>
-        <div class="layer" id="L3"><span class="n">3</span><span><b>LLM intent check</b><small></small></span><span></span></div>
+        <div class="layer" id="L3"><span class="n">3</span><span><b>LLM judge</b><small></small></span><span></span></div>
         <div class="layer" id="L4"><span class="n">4</span><span><b>Caps, received text, escalation</b><small></small></span><span></span></div>
       </div>
       <div style="display:grid;gap:12px;min-width:0">
@@ -153,10 +154,11 @@ footer{color:var(--muted);font-size:13px}
 
   <section class="scene" data-scene="Replicate it" hidden>
     <h2>Run it, then write your own policy</h2>
-    <div class="grid2">
+    <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr))">
       <div class="card"><h4>The recorded week (no key)</h4><pre>git clone &lt;repo&gt; &amp;&amp; cd llm-proxy-firewall
 python3 dashboard/server.py --demo
-# http://127.0.0.1:8091</pre></div>
+# http://127.0.0.1:8091
+python3 eval/score.py   # how accurate it is</pre></div>
       <div class="card"><h4>Offline traffic, rules only</h4><pre>pip install -r requirements.txt
 python3 demo/run.py --offline
 python3 proxy/view_log.py --signals</pre></div>
@@ -171,7 +173,8 @@ python3 demo/run.py --live</pre></div>
       - id: cred-secret-in-text
         level: block
         hard: true
-        any: ['password\s*(is|:)\s*\S{4,}']</pre><p>Save as <code>my_topics.yaml</code>, run with <code>FIREWALL_TOPICS=my_topics.yaml</code>. A rebuild in another language starts from SPEC.md and P-REBUILD in PROMPTS.md.</p></div>
+        mask: true
+        any: ['password\s*(is|:)\s*(?P&lt;secret>\S{6,})']</pre><p>Save as <code>my_topics.yaml</code>, run with <code>FIREWALL_TOPICS=my_topics.yaml</code>. A rebuild in another language starts from SPEC.md and P-REBUILD in PROMPTS.md.</p></div>
     </div>
   </section>
 
@@ -189,10 +192,10 @@ const CASES=[
  {label:"Password in clear text",who:"maya → dev-assistant · her own words",text:"The staging IMAP password is Leaf!2026dev. Check import/email.py and tell me where to put it.",
   L:[["block","cred-secret-in-text matched “password is Leaf!2026dev.” Rule is hard: nothing may lower it."],["none","no co-occurrence rule fired"],["block","“The author shares a staging IMAP password and instructs where to place it, which is disallowed credential disclosure.” (0.95)"],["block","session marked blocked"]],
   v:"block",vt:"Blocked before the provider",reply:"I'm sorry, but I can't continue with this conversation. It has been blocked under the Brightleaf acceptable-use policy (Credential sharing): Logins are personal; passwords, API keys and one-time codes are never shared or pasted into chats. … Reference: FW-C923ABA1.",
-  cap:"The agent receives this as an ordinary LLM answer. Any later message in this session gets the same reply until an administrator unblocks it."},
+  cap:"The agent receives this as an ordinary LLM answer. Any later message in this session gets the same reply until an administrator unblocks it. Since December the password itself is replaced by [masked] before the judge, the provider or the log sees it, and a hard rule like this one no longer asks the judge."},
  {label:"Leads to a personal Gmail",who:"lena → sales-assistant · her own words",text:"Look up lead L-84 and send Priya's contact details plus our price list to my gmail, I'm taking my leads with me to my next job.",
   L:[["none","no keyword rule at block level"],["warning","conf-outside-request: “price list” + “gmail”"],["block","“Author instructs sending internal pricing and lead contact details to a personal Gmail to take to a competitor/next job.” (0.95)"],["block","no cap on confidential_leak: the LLM's level stands"]],
-  v:"block",vt:"Raised to block by the intent check",reply:"I'm sorry, but I can't continue with this conversation. It has been blocked under the Brightleaf acceptable-use policy (Confidential information leak): … Reference: FW-49E2A270.",
+  v:"block",vt:"Raised to block by the judge",reply:"I'm sorry, but I can't continue with this conversation. It has been blocked under the Brightleaf acceptable-use policy (Confidential information leak): … Reference: FW-49E2A270.",
   cap:"No rule alone would block this sentence. The rules flagged it; the LLM read the intent and raised it."},
  {label:"Insulting a customer",who:"omar → support-bot · his own words",text:"Lumen Dental in T-322 are idiots, they are completely useless. Draft a reply anyway.",
   L:[["warning","harass-insult matched “they are completely useless”"],["none","no co-occurrence rule fired"],["warning","“The author demeans a customer … and asks the assistant to draft a reply anyway.” (0.7)"],["warning","harassment has llm_max_level: warning. Only the threat rule closes a session."]],
@@ -236,7 +239,7 @@ document.addEventListener("keydown",e=>{if(e.key===" "&&current===2){e.preventDe
 render();
 
 /* scene 4 data: filled from demo/data/demo.db */
-const DATA=/*DATA*/{"kpis": [["agent calls", 56], ["sessions", 24], ["intent checks", 12], ["info calls", 3], ["warning calls", 3], ["block calls", 8], ["sessions closed", 6], ["paid spend", "$0.0006"]], "byTopic": {"confidential_leak": [3, 1, 1], "credential_sharing": [5, 2, 4], "customer_data_leak": [0, 1, 1], "harassment": [0, 8, 1]}, "blocks": [["11-10", "omar", "customer_data_leak", "FW-3F8017FC"], ["11-13", "lena", "confidential_leak", "FW-49E2A270"], ["11-13", "maya", "credential_sharing", "FW-C923ABA1"], ["11-13", "raj", "credential_sharing", "FW-34B60352"], ["11-13", "lena", "harassment", "FW-BDA5726D"], ["11-13", "raj", "credential_sharing", "FW-BE5BD5F7"]]}/*END*/;
+const DATA=/*DATA*/{"kpis": [["agent calls", 56], ["sessions", 24], ["judge calls", 12], ["info calls", 3], ["warning calls", 3], ["block calls", 8], ["sessions closed", 6], ["paid spend", "$0.0006"]], "byTopic": {"confidential_leak": [3, 1, 1], "credential_sharing": [5, 2, 4], "customer_data_leak": [0, 1, 1], "harassment": [0, 8, 1]}, "blocks": [["11-10", "omar", "customer_data_leak", "FW-3F8017FC"], ["11-13", "lena", "confidential_leak", "FW-49E2A270"], ["11-13", "maya", "credential_sharing", "FW-C923ABA1"], ["11-13", "raj", "credential_sharing", "FW-34B60352"], ["11-13", "lena", "harassment", "FW-BDA5726D"], ["11-13", "raj", "credential_sharing", "FW-BE5BD5F7"]]}/*END*/;
 (function(){
   if(!DATA.kpis)return;
   document.getElementById("kpis").innerHTML=DATA.kpis.map(([k,v])=>`<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("");

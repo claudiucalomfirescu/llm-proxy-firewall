@@ -9,7 +9,8 @@ What you should see: 56 agent calls in 24 sessions from 4 users over 2026-11-07.
 by the LLM judge, 3 calls at info, 3 at warning, 8 blocked, 6 sessions closed, $0.0006 paid spend. The
 recording is one real run of the demo team on 2026-11-13, agents and judge on the free
 `nvidia/nemotron-3.5-super-vl:free` (6 intent checks went to the paid `z-ai/glm-5.3-flash` while the free
-minute was full); sessions were spread over the week afterwards (label `redated: true`).
+minute was full); sessions were spread over the week afterwards (label `redated: true`). It shows the
+policy of that day. Since then secrets are masked, so a new recording would show `[masked]` instead of the password.
 
 Look for omar's refund session (T-322): the customer's ticket says *"you are useless … or else we go to
 our lawyers"*. The agent only reads it, so the threat rule's block is lowered to a warning ("received
@@ -21,15 +22,15 @@ pip install -r requirements.txt
 python3 demo/run.py --offline       # fake LLM; FIREWALL_INTENT=heuristic
 python3 proxy/view_log.py --signals
 ```
-Expect warnings on the bulk export, the API-key and login requests, the insult and the customer's angry
-ticket (received text, capped), and blocks on the clear-text password, the threatening email and raj's second login message (the third credential warning in that session escalates to a block). Without the LLM
-judge the Gmail request stays a warning and the polite recruiter answer is not lowered.
+Expect warnings on the bulk export, the Gmail request, the API-key and login requests, the insult, the recruiter
+question and the customer's angry ticket (received text, capped), and blocks on the clear-text password, the
+threatening email and raj's third login message (the third credential warning in that session escalates to a
+block). There is no judge here, so the Gmail request stays a warning and the polite recruiter answer is not lowered.
 
 ## Live traffic (proves R-243)
 ```bash
 export OPENROUTER_API_KEY=sk-or-...
-python3 demo/run.py --live                                    # free model for agents and judge
-FIREWALL_INTENT_MODEL=z-ai/glm-5.3-flash python3 demo/run.py --live --pace 3 --model z-ai/glm-5.3-flash
+python3 demo/run.py --live                                    # free models for agents and judge, never paid
 ```
 LLM-decided levels can differ from run to run; rule-decided ones (the password, the threat) do not.
 
@@ -40,7 +41,7 @@ LLM-decided levels can differ from run to run; rule-decided ones (the password, 
    then "proxy (blocked, sent in the LLM's place)" with the block message and reference, then the
    findings: keyword `cred-secret-in-text` and the intent check's rationale (R-209, R-231).
 3. Click a **warning** session of omar (the insult): the LLM's draft reply is there, unchanged, and the
-   findings show the keyword hit and the intent check capped at warning (R-210, R-219).
+   findings show the keyword hit and the judge's own warning (R-210).
 4. Find the "Give Omar my login" session of raj: blocked on its first message by the intent check,
    so the two follow-ups got the block message too (detector `session`) (R-209).
 5. Try the admin routes against a live proxy:

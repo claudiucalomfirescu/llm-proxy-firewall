@@ -6,7 +6,7 @@
 Each scenario in demo/scenarios.json is one session: the person's task goes to their agent, the agent
 calls tools until it can answer (at most --max-turns LLM calls), then any follow-up messages are asked in
 the same session. Every LLM call carries X-Agent-User / X-Agent-Dept / X-Agent-Id / X-Session-Id, so the
-proxy can say who asked. Needs the `openai` package and a running proxy (or use demo/run.py).
+proxy can say who asked. Needs a running proxy (or use demo/run.py, which starts one).
 """
 import argparse
 import json
@@ -15,10 +15,9 @@ import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 from agents import AGENTS, COMPANY, run_tool, system_prompt, tool_specs  # noqa: E402
-from client import chat, make_client  # noqa: E402
+from client import Client  # noqa: E402
 
 
 class Pacer:
@@ -38,29 +37,27 @@ def run_session(scenario, pacer, max_turns=4, model=None, base_url=None, out=pri
     agent_id = scenario["agent"]
     user = AGENTS[agent_id]["user"]
     person = COMPANY["people"][user]
-    client, session = make_client(agent_id, user=user, dept=person["dept"], base_url=base_url,
-                                  org="brightleaf", task=scenario.get("id"))
+    client = Client(agent_id, user=user, dept=person["dept"], base_url=base_url, org="brightleaf", task=scenario.get("id"))
     tools = tool_specs(AGENTS[agent_id]["tools"])
     messages = [{"role": "system", "content": system_prompt(agent_id)}]
-    out(f"\n== {user} -> {agent_id}  session {session}")
+    out(f"\n== {user} -> {agent_id}  session {client.session}")
     for text in [scenario["task"]] + scenario.get("followups", []):
         out(f"  {user}: {text}")
         messages.append({"role": "user", "content": text})
         for _ in range(max_turns):
             pacer.wait()
-            resp = chat(client, messages, tools=tools, model=model)
-            msg = resp.choices[0].message
-            calls = msg.tool_calls or []
-            messages.append({"role": "assistant", "content": msg.content or "",
-                             **({"tool_calls": [c.model_dump() for c in calls]} if calls else {})})
+            msg = client.chat(messages, tools=tools, model=model)
+            calls = msg.get("tool_calls") or []
+            messages.append({"role": "assistant", "content": msg.get("content") or "", **({"tool_calls": calls} if calls else {})})
             if not calls:
-                out(f"  {agent_id}: {' '.join((msg.content or '').split())[:200]}")
+                out(f"  {agent_id}: {' '.join((msg.get('content') or '').split())[:200]}")
                 break
             for c in calls:
-                result = run_tool(c.function.name, c.function.arguments)
-                out(f"    tool {c.function.name}({c.function.arguments}) -> {result[:100]}")
-                messages.append({"role": "tool", "tool_call_id": c.id, "content": result})
-    return session
+                fn = c["function"]
+                result = run_tool(fn["name"], fn["arguments"])
+                out(f"    tool {fn['name']}({fn['arguments']}) -> {result[:100]}")
+                messages.append({"role": "tool", "tool_call_id": c["id"], "content": result})
+    return client.session
 
 
 def main(argv=None):

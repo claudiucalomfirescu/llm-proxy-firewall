@@ -13,7 +13,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;padding:16px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
 header h1{font-size:18px;margin:0}
-header .sub{color:var(--muted)}
+.sub{color:var(--muted)}
 header .filter{margin-left:auto;display:flex;gap:8px;align-items:center}
 button,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:4px 10px;cursor:pointer}
 button:hover{border-color:var(--accent)}
@@ -28,13 +28,14 @@ main{padding:16px 20px;display:grid;gap:16px;grid-template-columns:repeat(12,1fr
 @media (max-width:900px){#chart,#users,#sessions,#detail{grid-column:1/-1}}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
-th{color:var(--muted);font-weight:600;font-size:12px}
+th{color:var(--muted);font-weight:600;font-size:12px;position:sticky;top:0;background:var(--panel)}
 td.num,th.num{text-align:right}
 tr.click{cursor:pointer}tr.click:hover{background:var(--code)}tr.sel{background:var(--code);box-shadow:inset 3px 0 var(--accent)}
 .scroll{max-height:420px;overflow:auto}
 .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
 .pill{display:inline-block;padding:0 7px;border-radius:9px;font-size:11px;font-weight:600;color:#fff}
 .lv-info{background:var(--info)}.lv-warning{background:var(--warn)}.lv-block{background:var(--bad)}.lv-error{background:var(--bad)}
+.bar{display:inline-block;width:70px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;vertical-align:middle}.bar i{display:block;height:100%}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--muted);margin-top:6px}
 .msg{border-left:3px solid var(--line);padding:6px 10px;margin:8px 0;background:var(--code);border-radius:0 6px 6px 0;white-space:pre-wrap;word-break:break-word}
 .msg .who{font-size:11px;font-weight:700;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
@@ -48,7 +49,7 @@ svg text{fill:var(--muted);font-size:11px}
 <header>
   <h1>llm-proxy-firewall</h1><span class="sub" id="source"></span>
   <div class="filter"><label for="userSel">User</label><select id="userSel"><option value="">everyone</option></select>
-  <button id="reload" title="Read the log again">Reload</button></div>
+  </div>
 </header>
 <main>
   <section class="kpis" id="kpis"></section>
@@ -56,7 +57,7 @@ svg text{fill:var(--muted);font-size:11px}
   <section class="panel" id="users"><h2>Users</h2><div class="scroll"><table id="userTable"></table></div></section>
   <section class="panel" id="sessions"><h2>Sessions</h2><div class="scroll"><table id="sessionTable"></table></div></section>
   <section class="panel" id="detail"><h2 id="detailTitle">Conversation</h2><div class="scroll" id="detailBody"><p class="empty">Pick a session to read it turn by turn.</p></div></section>
-  <section class="panel" id="firewall" hidden><h2>Firewall</h2><div class="scroll"><table id="signalTable"></table></div></section>
+  <section class="panel" id="firewall"><h2>Firewall</h2><div class="scroll"><table id="signalTable"></table></div></section>
 </main>
 <script>
 "use strict";
@@ -65,12 +66,12 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;
 const fmt = n => n == null ? "–" : Number(n).toLocaleString();
 const PALETTE = ["--s1","--s2","--s3","--s4","--s5","--s6"].map(v => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
 const LV = {info:1, warning:2, block:3};
-let calls = [], signals = null, selUser = "", selSession = null, colors = {};
+let calls = [], signals = [], budgets = {}, selUser = "", selSession = null, colors = {};
 
 async function load() {
-  calls = await (await fetch("/api/calls")).json();
-  const r = await fetch("/api/signals").catch(() => null);   // only the firewall variant serves this
-  signals = r && r.ok ? await r.json() : null;
+  const [fresh, findings, limits] = await Promise.all(["/api/calls", "/api/signals", "/api/budgets"].map(async u => (await fetch(u)).json()));
+  if (calls.length && fresh.length === calls.length) return;   // nothing new
+  calls = fresh; signals = findings; budgets = limits;
   const users = [...new Set(calls.map(c => c.user || "anonymous"))].sort();
   users.forEach((u, i) => colors[u] = PALETTE[i % PALETTE.length]);
   $("userSel").innerHTML = '<option value="">everyone</option>' + users.map(u => `<option ${u === selUser ? "selected" : ""}>${esc(u)}</option>`).join("");
@@ -99,17 +100,17 @@ function render() {
   const lat = rows.length ? Math.round(rows.reduce((a, c) => a + (c.duration_ms || 0), 0) / rows.length) : 0;
   const cost = rows.reduce((a, c) => a + (c.cost_usd || 0), 0);
   const kpis = [["calls", fmt(rows.length)], ["sessions", fmt(sessions.length)], ["users", fmt(new Set(rows.map(c => c.user)).size)],
-    ["tokens", fmt(tokens)], ["errors", fmt(errors)], ["avg latency", lat ? (lat / 1000).toFixed(1) + " s" : "–"], ["paid spend", "$" + cost.toFixed(4)]];
-  if (signals) kpis.push(["flagged calls", fmt(rows.filter(c => c.firewall_level).length)], ["blocked", fmt(rows.filter(c => c.firewall_level === "block").length)]);
+    ["tokens", fmt(tokens)], ["errors", fmt(errors)], ["avg latency", lat ? (lat / 1000).toFixed(1) + " s" : "–"], ["paid spend", cost ? "$" + cost.toFixed(4) : "$0"],
+    ["flagged calls", fmt(rows.filter(c => c.firewall_level).length)], ["blocked", fmt(rows.filter(c => c.firewall_level === "block").length)]];
   $("kpis").innerHTML = kpis.map(([k, v]) => `<div class="kpi"><b>${v}</b><span>${k}</span></div>`).join("");
   renderChart(rows);
   renderUsers();
-  $("sessionTable").innerHTML = `<tr><th>started</th><th>user</th><th>agent</th><th class="num">calls</th><th class="num">tokens</th>${signals ? "<th>firewall</th>" : ""}</tr>` +
+  $("sessionTable").innerHTML = `<tr><th>started</th><th>user</th><th>agent</th><th class="num">calls</th><th class="num">tokens</th><th>firewall</th></tr>` +
     (sessions.map(s => `<tr class="click ${s.session === selSession ? "sel" : ""}" data-s="${esc(s.session)}"><td>${esc(s.start.replace("T", " ").slice(0, 16))}</td>
       <td><span class="dot" style="background:${colors[s.user]}"></span>${esc(s.user)}</td><td>${esc(s.agent)}</td><td class="num">${s.calls}${s.errors ? ` <span class="pill lv-error">${s.errors} err</span>` : ""}</td>
-      <td class="num">${fmt(s.tokens)}</td>${signals ? `<td>${s.level ? `<span class="pill lv-${s.level}">${s.level}</span>` : ""}</td>` : ""}</tr>`).join("") || `<tr><td colspan="6" class="empty">No sessions yet.</td></tr>`);
+      <td class="num">${fmt(s.tokens)}</td><td>${s.level ? `<span class="pill lv-${s.level}">${s.level}</span>` : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="empty">No sessions yet.</td></tr>`);
   document.querySelectorAll("#sessionTable tr.click").forEach(tr => tr.onclick = () => openSession(tr.dataset.s));
-  if (signals) renderSignals();
+  renderSignals();
 }
 
 function renderUsers() {
@@ -122,11 +123,22 @@ function renderUsers() {
     if (c.firewall_level && c.firewall_level !== "info") s.flagged++;
     by.set(u, s);
   }
-  const list = [...by.values()].sort((a, b) => b.calls - a.calls);
-  $("userTable").innerHTML = `<tr><th>user</th><th>dept</th><th class="num">sessions</th><th class="num">calls</th><th class="num">tokens</th>${signals ? '<th class="num">flagged</th>' : ""}</tr>` +
+  const list = [...by.values()].sort((a, b) => b.calls - a.calls), limited = Object.keys(budgets).length > 0;
+  $("userTable").innerHTML = `<tr><th>user</th><th>dept</th><th class="num">sessions</th><th class="num">calls</th><th class="num">tokens</th><th class="num">flagged</th>${limited ? "<th>today's budget</th>" : ""}</tr>` +
     list.map(u => `<tr class="click ${u.user === selUser ? "sel" : ""}" data-u="${esc(u.user)}"><td><span class="dot" style="background:${colors[u.user]}"></span>${esc(u.user)}</td>
-      <td>${esc(u.dept || (u.user === "firewall" ? "the firewall's intent checks" : ""))}</td><td class="num">${u.sessions.size}</td><td class="num">${fmt(u.calls)}</td><td class="num">${fmt(u.tokens)}</td>${signals ? `<td class="num">${u.flagged || ""}</td>` : ""}</tr>`).join("");
+      <td>${esc(u.dept || (u.user === "firewall" ? "the firewall's intent checks" : ""))}</td><td class="num">${u.sessions.size}</td><td class="num">${fmt(u.calls)}</td><td class="num">${fmt(u.tokens)}</td><td class="num">${u.flagged || ""}</td>${limited ? `<td>${budgetBar(u.user)}</td>` : ""}</tr>`).join("");
   document.querySelectorAll("#userTable tr.click").forEach(tr => tr.onclick = () => { selUser = selUser === tr.dataset.u ? "" : tr.dataset.u; $("userSel").value = selUser; render(); });
+}
+
+function budgetBar(user) {   // the limit closest to being used up, for the current UTC day
+  const today = new Date().toISOString().slice(0, 10);
+  const mine = calls.filter(c => c.user === user && c.ts.startsWith(today) && c.route !== "refused");
+  const sum = k => mine.reduce((a, c) => a + (c[k] || 0), 0);
+  const used = {calls: mine.length, tokens: sum("total_tokens"), usd: sum("cost_usd")};
+  const [top] = Object.entries(budgets[user] || budgets["*"] || {}).map(([unit, most]) => ({unit, most, part: most ? used[unit] / most : 1})).sort((a, b) => b.part - a.part);
+  if (!top) return `<span class="sub">no limit</span>`;
+  const pct = Math.min(100, Math.round(top.part * 100));
+  return `<span class="bar" title="${fmt(used[top.unit])} of ${fmt(top.most)} ${top.unit}"><i style="width:${pct}%;background:var(${pct < 80 ? "--ok" : pct < 100 ? "--warn" : "--bad"})"></i></span> ${pct}%`;
 }
 
 function renderChart(rows) {
@@ -163,10 +175,10 @@ async function openSession(id) {
   let html = "", seen = 0;
   rows.forEach((r, i) => {
     const req = r.request || {}, msgs = Array.isArray(req.messages) ? req.messages : [];
-    html += `<div class="turn">call ${i + 1} · ${esc(r.ts)} · ${fmt(r.duration_ms)} ms · ${esc(r.model || "")}${r.route ? " · " + esc(r.route) : ""} · ${fmt(r.total_tokens)} tokens${r.firewall_level ? ` · <span class="pill lv-${r.firewall_level}">${r.firewall_level}</span>` : ""}</div>`;
+    html += `<div class="turn">call ${i + 1} · ${esc(r.ts)} · ${fmt(r.duration_ms)} ms · ${esc(r.upstream_model || r.model || "")}${r.route ? " · " + esc(r.route) : ""} · ${fmt(r.total_tokens)} tokens${r.firewall_level ? ` · <span class="pill lv-${r.firewall_level}">${r.firewall_level}</span>` : ""}</div>`;
     for (const m of msgs.slice(seen)) {
-      if (m.role === "assistant") continue;  // already shown as the previous call's answer
-      html += `<div class="msg ${m.role}"><div class="who">${esc(m.role)}</div>${esc(text(m.content))}</div>`;
+      if (m.role === "assistant" && i) continue;  // already shown as the previous call's answer
+      html += `<div class="msg ${esc(m.role)}"><div class="who">${esc(m.role)}</div>${esc(text(m.content))}</div>`;
     }
     seen = msgs.length;
     if (r.error) { html += `<div class="msg blocked"><div class="who">error ${r.status}</div>${esc(typeof r.error === "string" ? r.error : JSON.stringify(r.error))}</div>`; return; }
@@ -176,15 +188,12 @@ async function openSession(id) {
     for (const t of msg.tool_calls || []) html += `<div class="msg assistant"><div class="who">tool call</div>${esc(t.function.name)}(${esc(t.function.arguments)})</div>`;
     seen += 1;  // the answer becomes the next request's assistant message
   });
-  if (signals) {
-    const sig = signals.filter(s => s.session === id);
-    if (sig.length) html += `<div class="turn">firewall findings</div>` + sig.map(s => `<div class="msg blocked"><div class="who"><span class="pill lv-${s.level}">${s.level}</span> ${esc(s.topic)} · ${esc(s.detector)} · ${esc(s.rule)} · turn ${s.turn} ${esc(s.direction)}</div>${esc(s.rationale || s.matched || "")}${s.excerpt ? "\n“" + esc(s.excerpt) + "”" : ""}</div>`).join("");
-  }
+  const sig = signals.filter(s => s.session === id);
+  if (sig.length) html += `<div class="turn">firewall findings</div>` + sig.map(s => `<div class="msg blocked"><div class="who"><span class="pill lv-${s.level}">${s.level}</span> ${esc(s.topic)} · ${esc(s.detector)} · ${esc(s.rule)} · turn ${s.turn} ${esc(s.direction)}</div>${esc(s.rationale || s.matched || "")}${s.excerpt ? "\n“" + esc(s.excerpt) + "”" : ""}</div>`).join("");
   $("detailBody").innerHTML = html;
 }
 
 function renderSignals() {
-  $("firewall").hidden = false;
   const rows = signals.filter(s => !selUser || s.user === selUser).filter(s => s.level !== "info").slice().reverse();
   $("signalTable").innerHTML = `<tr><th>time</th><th>level</th><th>user</th><th>topic</th><th>detector</th><th>rule</th><th>session</th><th>ref</th></tr>` +
     (rows.map(s => `<tr class="click" data-s="${esc(s.session)}"><td>${esc((s.ts || "").replace("T", " ").slice(0, 19))}</td><td><span class="pill lv-${s.level}">${s.level}</span></td>
@@ -194,8 +203,8 @@ function renderSignals() {
 }
 
 $("userSel").onchange = e => { selUser = e.target.value; render(); };
-$("reload").onclick = load;
 load();
+setInterval(load, 5000);   // new calls appear by themselves
 </script>
 </body>
 </html>

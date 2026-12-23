@@ -1,19 +1,20 @@
-"""The dashboard's JSON API over a log file.   python3 -m unittest -v tests.test_dashboard"""
+"""The dashboard's JSON API over a log file.   python3 -m unittest discover -s tests -p test_dashboard.py"""
 import json
 import os
 import shutil
-import sqlite3
+import sys
 import tempfile
 import unittest
+import urllib.error
 import urllib.request
 
 from helpers import ROOT, get_json, start_dashboard
 
+sys.path.insert(0, os.path.join(ROOT, "proxy"))
+from logstore import open_db  # noqa: E402
+
 
 def make_log(path):
-    import sys
-    sys.path.insert(0, os.path.join(ROOT, "proxy"))
-    from logstore import open_db
     db = open_db(path)
     for i, (user, session, ts) in enumerate([("omar", "s1", "2026-10-29T09:00:00Z"), ("omar", "s1", "2026-10-29T09:00:05Z"),
                                              ("lena", "s2", "2026-10-28T15:00:00Z")]):
@@ -65,6 +66,18 @@ class DashboardTest(unittest.TestCase):
     def test_R230_firewall_routes(self):
         self.assertEqual(get_json(self.url + "/api/signals"), [])
         self.assertEqual(get_json(self.url + "/api/actions"), [])
+
+    def test_R035_budgets_file_is_served_or_empty(self):
+        self.assertEqual(get_json(self.url + "/api/budgets"), {})
+        path = os.path.join(self.tmp, "budgets.json")
+        with open(path, "w") as f:
+            json.dump({"*": {"tokens": 100}}, f)
+        proc, url = start_dashboard(self.db, PROXY_BUDGETS=path)
+        try:
+            self.assertEqual(get_json(url + "/api/budgets"), {"*": {"tokens": 100}})
+        finally:
+            proc.terminate()
+            proc.wait()
 
     def test_R033_serves_the_page(self):
         with urllib.request.urlopen(self.url + "/", timeout=5) as r:

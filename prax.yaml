@@ -9,10 +9,15 @@ components:
   - {id: C-02, name: logstore, path: proxy/logstore.py}
   - {id: C-03, name: gateway, path: proxy/gateway.py}
   - {id: C-04, name: dashboard, path: dashboard/}
-  - {id: C-05, name: client helper, path: client/}
+  - {id: C-05, name: client helper, path: demo/client.py}
   - {id: C-06, name: demo team, path: demo/}
   - {id: C-07, name: firewall, path: proxy/firewall.py}
   - {id: C-08, name: topics file, path: proxy/firewall_topics.yaml}
+  - {id: C-09, name: policy, path: proxy/policy.py}
+  - {id: C-10, name: judge, path: proxy/judge.py}
+  - {id: C-11, name: grounding, path: proxy/grounding.py}
+  - {id: C-12, name: messages, path: proxy/messages.py}
+  - {id: C-13, name: accuracy score, path: eval/}
 contracts:
   provides: ["K-log-schema@2", "K-firewall-rules@1"]
   depends_on: ["K-openai-chat@1", "K-agent-headers@1", "K-log-schema@1"]
@@ -21,6 +26,7 @@ run:
   demo: "python3 dashboard/server.py --demo"
   offline: "python3 demo/run.py --offline && python3 dashboard/server.py"
   live: "OPENROUTER_API_KEY=... python3 demo/run.py --live"
+  score: "python3 eval/score.py"
   tests: "python3 -m unittest discover -s tests"
 docs:
   goal: blueprint/GOAL.md
@@ -36,5 +42,6 @@ explainer:
 built_with:
   model: "Claude (Anthropic), Claude Code cloud session"
   date: "2026-10-30"
+  refreshed: "2026-12-23, Claude Opus 5.6"
   language: python
   demo_data_model: "nvidia/nemotron-3.5-super-vl:free via OpenRouter (re-recorded 2026-11-13)"

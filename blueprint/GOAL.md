@@ -25,13 +25,14 @@ request or tell an administrator in time.
 3. Every finding is explainable: topic, rule or detector, what matched, the LLM's rationale.
 4. The policy is a YAML file a non-programmer can read and change; nothing about the demo company is
    hard-coded.
-5. Everything llm-proxy-log promises still holds (same tests), and the log stays readable by
+5. Its accuracy is a number anyone can reproduce without a key, on messages the rules were not written for.
+6. Everything llm-proxy-log promises still holds (same tests), and the log stays readable by
    llm-session-console (K-log-schema@2 only adds).
 
 ## Non-goals
 - Guaranteed prevention. Regexes and an LLM classifier miss paraphrases and misjudge intent; this is
   a tripwire with an audit trail.
-- Redacting or rewriting content on the fly (it notes, warns, or blocks the whole turn).
+- Rewriting content beyond secrets: `mask` rules replace passwords, keys and card numbers, nothing else is edited.
 - A full admin console (llm-session-console shows the findings in depth; here: small dashboard + HTTP
   admin routes).
 - Authentication of agents or administrators beyond an optional shared admin token.
