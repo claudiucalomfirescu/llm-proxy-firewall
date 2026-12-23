@@ -36,7 +36,7 @@ python3 dashboard/server.py               # reads logs/proxy.db
 ```
 
 More: [guided demo](demo/DEMO.md) · [1-minute video](explainers/firewall-explainer.mp4) ·
-[animated explainer](https://claude.ai/artifact/9B6TSTeeKKVG2z3yT3fYYN), also in `explainers/index.html`
+an animated explainer, `explainers/index.html`, to open in your browser
 
 ## Use it with your own agents
 
